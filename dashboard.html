@@ -2536,8 +2536,8 @@ html.guest-games-only .view-head[data-view="games"] [data-view-back], html.guest
       const metaEl = document.getElementById("userMeta");
       paintUserAvatar();
       if (nameEl) nameEl.textContent = authUser.username;
-      if (topUserEl) topUserEl.textContent = `👤 ${authUser.username} (სტუმარი)`;
-      if (metaEl) metaEl.textContent = "სტუმარი — არარეგისტრირებული";
+      if (topUserEl) topUserEl.textContent = `👤 ${authUser.username}`;
+      if (metaEl) metaEl.textContent = "დროებითი მოთამაშე";
 
       // Hide account-only sections and editing (nothing here would persist
       // for a guest anyway), show the register banner in their place.
@@ -2628,7 +2628,7 @@ html.guest-games-only .view-head[data-view="games"] [data-view-back], html.guest
           const nameEl = document.getElementById("userName");
           const topUserEl = document.getElementById("topUsername");
           if (nameEl) nameEl.textContent = newName;
-          if (topUserEl) topUserEl.textContent = `👤 ${newName} (სტუმარი)`;
+          if (topUserEl) topUserEl.textContent = `👤 ${newName}`;
           try { sessionStorage.setItem("gaicani_guest_username", newName); } catch (_) {}
           closeRenameModal();
           showToast("✅ სახელი შეიცვალა!");

@@ -579,7 +579,7 @@
       setAvatar(avatar, u.avatar, u.username);
       const name = document.createElement("div");
       name.className = "cs-pick-name";
-      name.textContent = u.username + (u.isGuest ? " (სტუმარი)" : "");
+      name.textContent = u.username || "მოთამაშე";
       const check = document.createElement("div");
       check.className = "cs-pick-check";
       check.textContent = "✓";

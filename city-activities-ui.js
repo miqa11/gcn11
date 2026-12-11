@@ -9,6 +9,10 @@
   let hudExpanded = false, hudSession = '';
   let lastActiveKey = '', menuKey = '', sequence = 0, renderers = new Map(), liveRenderer = null, photos = [];
   const node = (tag, className, text) => { const e = document.createElement(tag); if (className) e.className = className; if (text !== undefined) e.textContent = text; return e; };
+  function guestDisplayName() {
+    try { return sessionStorage.getItem('gaicani_guest_username') || 'დროებითი მოთამაშე'; }
+    catch (_) { return 'დროებითი მოთამაშე'; }
+  }
   const button = (text, action, className = '') => { const e = node('button', className, text); e.type = 'button'; e.addEventListener('click', action); return e; };
   const catalog = () => (snapshot?.catalog || root.GaicaniCityActivitiesData?.activities || []).filter(a => snapshot?.capabilities?.includes(a.id));
   const find = id => catalog().find(a => a.id === id);
@@ -117,7 +121,7 @@
     tabs.querySelectorAll('button').forEach(b => { const active = b.dataset.category === category; b.setAttribute('aria-selected', String(active)); b.tabIndex = active ? 0 : -1; });
     content.replaceChildren();
     const profile = snapshot?.profile;
-    panel.querySelector('.activities-wallet').textContent = profile?.registered ? (profile.coins || 0) + " ვირტუალური მონეტა" : 'სტუმარი';
+    panel.querySelector('.activities-wallet').textContent = profile?.registered ? (profile.coins || 0) + " ვირტუალური მონეტა" : '👤 ' + guestDisplayName();
     if (category === 'კოლექციები') renderInventory();
     const activities = catalog().filter(a => a.category === category);
     if (!activities.length && category !== 'კოლექციები') content.append(node('p', 'activities-empty', snapshot ? "ამ კატეგორიაში ახლა აქტივობები არ არის." : "აქტივობების დაფასთან დაკავშირება…"));
@@ -324,7 +328,7 @@
     overlay = node('section', 'activities-overlay'); overlay.id = 'cityActivities'; overlay.hidden = true;
     panel = node('div', 'activities-window'); panel.setAttribute('role', 'dialog'); panel.setAttribute('aria-modal', 'true'); panel.setAttribute('aria-labelledby', 'activitiesTitle');
     const heading = node('header', 'activities-header'), title = node('div'); title.append(node('small', '', 'თბილისი 1999 · ქალაქის ცხოვრება'));
-    const h = node('h2', '', 'რას გააკეთებ ამაღამ?'); h.id = 'activitiesTitle'; title.append(h, node('span', 'activities-wallet', 'სტუმარი'));
+    const h = node('h2', '', 'რას გააკეთებ ამაღამ?'); h.id = 'activitiesTitle'; title.append(h, node('span', 'activities-wallet', '👤 ' + guestDisplayName()));
     const dismiss = button('×', close, 'activities-close'); dismiss.setAttribute('aria-label', 'აქტივობების დახურვა'); heading.append(title, dismiss); panel.append(heading);
     tabs = node('nav', 'activities-tabs'); tabs.setAttribute('role', 'tablist'); tabs.setAttribute('aria-label', 'აქტივობების კატეგორიები');
     categories.forEach(name => { const b = button(name, () => { category = name; render(); }); b.dataset.category = name; b.setAttribute('role', 'tab'); tabs.append(b); });
