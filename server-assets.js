@@ -26,7 +26,7 @@ const GUEST_ACCESS_PAGES = new Set([
 ]);
 const LEGAL_PAGES = new Set(["/terms.html", "/privacy.html"]);
 const GUEST_MODE_SCRIPT = '<script>document.documentElement.classList.add("guest-games-only");try{localStorage.removeItem("gaicani_auth_token");localStorage.removeItem("gaicani_auth_user")}catch(_){}</script>';
-const AD_WHEEL_BOOT_SCRIPT = '<script>try{if(location.pathname==="/index.html"||location.pathname==="/"){window.gaicaniAdWheelPending=sessionStorage.getItem("gaicani_ad_wheel_done")!=="1";if(window.gaicaniAdWheelPending)sessionStorage.setItem("gaicani_ad_wheel_pending","1")}}catch(_){window.gaicaniAdWheelPending=true}</script>';
+const AD_WHEEL_BOOT_SCRIPT = '<script>try{if(location.pathname==="/index.html"||location.pathname==="/"){window.gaicaniAdWheelPending=sessionStorage.getItem("gaicani_ad_wheel_won")!=="1";if(window.gaicaniAdWheelPending)sessionStorage.setItem("gaicani_ad_wheel_pending","1")}}catch(_){window.gaicaniAdWheelPending=true}</script>';
 
 const MONETAG_TAGS = [
   '<template id="gaicani-ad-tags">',
