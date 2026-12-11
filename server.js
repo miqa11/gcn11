@@ -3666,18 +3666,6 @@ io.on("connection", (socket) => {
       !s.blockedIds.has(socket.id)
     );
 
-    // 🛟 Support AI is matched like any other person searching: with nobody
-    // else around it's the match; otherwise it has the same chance as each
-    // waiting person (someone sharing interests still comes first). Only
-    // for people it may ask — see supportAI.eligible().
-    if (supportAI.eligible(socket)) {
-      const sharesInterests = candidates.some(c => countTagOverlap(socket.interests, c.interests) > 0);
-      if (!candidates.length || (!sharesInterests && Math.random() < 1 / (candidates.length + 1))) {
-        pairWithSupportAI(socket);
-        return;
-      }
-    }
-
     if (!candidates.length) {
       if (!waitingQueue.some(s => s.id === socket.id)) waitingQueue.push(socket);
       broadcastQueuePositions();
