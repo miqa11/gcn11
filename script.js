@@ -1461,7 +1461,7 @@ function _doSetName(name) {
     showChatStartError("სერვერი არ პასუხობს. სცადეთ ხელახლა.");
   }, 8000);
 
-  if (!window.gaicaniAuthUser) socket.emit("auth:guest:profile", { avatar: document.getElementById("guestAvatarSelect")?.value || "avatar1.jpg" });
+  if (!window.gaicaniAuthUser) socket.emit("auth:guest:profile", { avatar: window.gaicaniGuestSelectedAvatar || "avatar1.png" });
   socket.emit("setName", {
     name,
     token:     _challengeToken,
@@ -1524,11 +1524,11 @@ socket.on("connect", () => {
       .then(d => {
         _challengeToken = d.token;
         _challengePow   = (d.nonce * 31 + d.nonce % 97);
-        if (!window.gaicaniAuthUser) socket.emit("auth:guest:profile", { avatar: document.getElementById("guestAvatarSelect")?.value || "avatar1.jpg" });
+        if (!window.gaicaniAuthUser) socket.emit("auth:guest:profile", { avatar: window.gaicaniGuestSelectedAvatar || "avatar1.png" });
   socket.emit("setName", { name: userName, token: _challengeToken, powAnswer: _challengePow, resumeChat: partnerConnected });
       })
       .catch(() => {
-        if (!window.gaicaniAuthUser) socket.emit("auth:guest:profile", { avatar: document.getElementById("guestAvatarSelect")?.value || "avatar1.jpg" });
+        if (!window.gaicaniAuthUser) socket.emit("auth:guest:profile", { avatar: window.gaicaniGuestSelectedAvatar || "avatar1.png" });
   socket.emit("setName", { name: userName, token: "", powAnswer: 0, resumeChat: partnerConnected });
       });
   }
@@ -1635,7 +1635,7 @@ socket.on("nameTaken", () => {
           .then(d => {
             _challengeToken = d.token;
             _challengePow   = (d.nonce * 31 + d.nonce % 97);
-            if (!window.gaicaniAuthUser) socket.emit("auth:guest:profile", { avatar: document.getElementById("guestAvatarSelect")?.value || "avatar1.jpg" });
+            if (!window.gaicaniAuthUser) socket.emit("auth:guest:profile", { avatar: window.gaicaniGuestSelectedAvatar || "avatar1.png" });
   socket.emit("setName", { name: originalName, token: _challengeToken, powAnswer: _challengePow, resumeChat: partnerConnected });
           })
           .catch(() => {
@@ -2191,6 +2191,14 @@ messageInput.addEventListener("input", () => {
 
 saveNameBtn.addEventListener("click", saveName);
 document.getElementById("guestRandomNameBtn")?.addEventListener("click", () => { nameInput.value = `მეგობარი${Math.floor(1000 + Math.random() * 9000)}`; nameInput.focus(); });
+window.gaicaniGuestSelectedAvatar = "avatar1.png";
+const guestAvatarGrid = document.getElementById("guest-avatar-grid");
+["avatar1.png","avatar2.png","avatar3.png","avatar4.png","avatar5.png","avatar6.png","avatar7.png","avatar8.png","avatar9.jpg","avatar10.jpg","avatar11.jpg","avatar12.jpg","avatar13.jpg","avatar14.jpg","avatar15.jpg","avatar16.jpg","avatar17.jpg","avatar18.jpg","avatar19.jpg","avatar20.jpg","avatar21.jpg","avatar22.jpg","avatar23.jpg","avatar24.jpg"].forEach(file => {
+  const option = document.createElement("button"); option.type = "button"; option.className = "avatar-picker-option" + (file === window.gaicaniGuestSelectedAvatar ? " selected" : ""); option.dataset.avatar = file;
+  option.innerHTML = `<img src="/${file}" alt="დროებითი პროფილის ფოტო" loading="lazy">`;
+  option.addEventListener("click", () => { guestAvatarGrid.querySelectorAll(".avatar-picker-option").forEach(x => x.classList.remove("selected")); option.classList.add("selected"); window.gaicaniGuestSelectedAvatar = file; });
+  guestAvatarGrid?.appendChild(option);
+});
 nameInput.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); saveName(); } });
 
 // ── Swipe-right gesture → Next (mobile) ──────────────────────────────────────
