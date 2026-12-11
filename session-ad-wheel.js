@@ -1,17 +1,20 @@
 (() => {
   "use strict";
 
-  const panel = document.getElementById("sessionAdWheel");
+  const offer = document.getElementById("sessionAdWheelOffer");
+  const dialog = document.getElementById("sessionAdWheel");
   const fields = document.getElementById("guestIdentityFields");
-  if (!panel || !fields) return;
+  const saveNameButton = document.getElementById("saveNameBtn");
+  if (!offer || !dialog || !fields) return;
 
   const disk = document.getElementById("sessionAdWheelDisk");
   const status = document.getElementById("sessionAdWheelStatus");
   const spinButton = document.getElementById("sessionAdWheelSpin");
-  const continueButton = document.getElementById("sessionAdWheelContinue");
+  const closeButton = document.getElementById("sessionAdWheelClose");
   const doneKey = "gaicani_ad_wheel_done";
   let currentRotation = 0;
   let spinning = false;
+  let settled = false;
 
   function storageGet(key) {
     try { return sessionStorage.getItem(key); } catch (_) { return null; }
@@ -19,13 +22,21 @@
   function storageSet(key, value) {
     try { sessionStorage.setItem(key, value); } catch (_) {}
   }
-  function revealNameFields() { fields.hidden = false; }
-  function completeWithoutReward() {
-    storageSet(doneKey, "1");
+  function clearPendingFlag() {
     try { sessionStorage.removeItem("gaicani_ad_wheel_pending"); } catch (_) {}
+  }
+  function closeDialog() {
+    if (dialog.open) dialog.close();
+    else dialog.removeAttribute("open");
+  }
+  function completeWithoutReward() {
+    if (settled || spinning) return;
+    settled = true;
+    storageSet(doneKey, "1");
+    clearPendingFlag();
     window.GaicaniAds?.resolveWheel(false);
-    panel.hidden = true;
-    revealNameFields();
+    offer.hidden = true;
+    closeDialog();
   }
   function finishSpin(result) {
     const won = !!(result && (result.won || result.sessionAdFree));
@@ -37,61 +48,78 @@
     window.setTimeout(() => {
       spinning = false;
       spinButton.disabled = false;
-      revealNameFields();
+      closeButton.disabled = false;
       if (won) {
+        settled = true;
         storageSet(doneKey, "1");
-        try { sessionStorage.removeItem("gaicani_ad_wheel_pending"); } catch (_) {}
+        clearPendingFlag();
         status.textContent = "🎉 მოიგე! რეკლამები ამ სესიის განმავლობაში გამორთულია.";
         spinButton.hidden = true;
+        offer.hidden = true;
         window.GaicaniAds?.resolveWheel(true);
+        closeDialog();
       } else {
-        status.textContent = "✨ ამჯერად არ გამოვიდა — შეგიძლია კიდევ სცადო ან გააგრძელო.";
+        status.textContent = "✨ ამჯერად არ გამოვიდა — შეგიძლია კიდევ სცადო.";
       }
     }, reducedMotion ? 60 : 4900);
   }
 
   const alreadyDone = storageGet(doneKey) === "1";
   const pending = window.gaicaniAdWheelPending === true || storageGet("gaicani_ad_wheel_pending") === "1";
+  fields.hidden = false;
+  offer.hidden = true;
   if (!pending || alreadyDone) {
-    panel.hidden = true;
-    revealNameFields();
     if (!alreadyDone) window.GaicaniAds?.resolveWheel(false);
     return;
   }
-
-  panel.hidden = false;
-  fields.hidden = true;
+  offer.hidden = false;
   spinButton.disabled = true;
-  status.textContent = "იტვირთება…";
+  status.textContent = "სესიის სტატუსი მოწმდება…";
 
   function applyEligibility() {
+    if (settled) return;
     const eligibility = window.gaicaniAdsEligibility;
     if (!eligibility) return;
     if (eligibility.sessionAdFree) {
+      settled = true;
       storageSet(doneKey, "1");
-      try { sessionStorage.removeItem("gaicani_ad_wheel_pending"); } catch (_) {}
-      panel.hidden = true;
-      revealNameFields();
+      clearPendingFlag();
+      offer.hidden = true;
       window.GaicaniAds?.resolveWheel(true);
       return;
     }
     if (!eligibility.adsAllowed) {
+      settled = true;
       storageSet(doneKey, "1");
-      try { sessionStorage.removeItem("gaicani_ad_wheel_pending"); } catch (_) {}
-      panel.hidden = true;
-      revealNameFields();
+      clearPendingFlag();
+      offer.hidden = true;
       window.GaicaniAds?.resolveWheel(false);
       return;
     }
+    offer.hidden = false;
     spinButton.disabled = false;
     status.textContent = "მოიგე და რეკლამები ამ სესიისთვის გაითიშება.";
   }
+
   window.addEventListener("gaicani-ads-eligibility", applyEligibility);
   applyEligibility();
+  offer.addEventListener("click", () => {
+    if (settled) return;
+    if (typeof dialog.showModal === "function") dialog.showModal();
+    else dialog.setAttribute("open", "");
+  });
+  closeButton.addEventListener("click", completeWithoutReward);
+  dialog.addEventListener("cancel", (event) => {
+    event.preventDefault();
+    completeWithoutReward();
+  });
+  dialog.addEventListener("click", (event) => {
+    if (event.target === dialog) completeWithoutReward();
+  });
+  saveNameButton?.addEventListener("click", completeWithoutReward);
 
-  continueButton.addEventListener("click", completeWithoutReward);
   spinButton.addEventListener("click", async () => {
-    if (spinning) return;
+    if (spinning || settled) return;
 
     // Open the site's existing direct ad synchronously inside the gesture.
     // If the browser blocks the popup, no wheel attempt is consumed.
@@ -103,6 +131,7 @@
 
     spinning = true;
     spinButton.disabled = true;
+    closeButton.disabled = true;
     status.textContent = "🎡 ბორბალი ტრიალებს…";
     try {
       const response = await fetch("/api/ads/wheel-spin", {
@@ -118,8 +147,8 @@
     } catch (_) {
       spinning = false;
       spinButton.disabled = false;
-      status.textContent = "შედეგი ვერ დადგინდა. რეკლამა გაიხსნა — შეგიძლია ცდა ხელახლა დაიწყო ან გააგრძელო.";
-      revealNameFields();
+      closeButton.disabled = false;
+      status.textContent = "შედეგი ვერ დადგინდა. რეკლამა გაიხსნა — შეგიძლია ცდა ხელახლა დაიწყო ან დახურო.";
     }
   });
 })();
