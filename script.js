@@ -1399,7 +1399,7 @@ function _resetSaveBtn() {
   if (_ov) _ov.style.display = "none";
 }
 
-function saveName(takeover = false) {
+function saveName(takeover = false, nameOverride = null) {
   if (saveNameBtn.disabled) return;
   let name;
   const authToken = window.gaicaniAuthUser?.token;
@@ -1408,7 +1408,7 @@ function saveName(takeover = false) {
     name = window.gaicaniAuthUser.username;
     nameInput.value = name;
   } else {
-    name = nameInput.value.trim();
+    name = typeof nameOverride === "string" ? nameOverride.trim() : nameInput.value.trim();
   }
   if (!name)            { showNameError("შეიყვანეთ სახელი ..."); return; }
   if (name.length < 2)  { showNameError("სახელი უნდა შედგებოდეს მინიმუმ ორი სიმბოლოსგან!"); return; }
@@ -2200,7 +2200,10 @@ saveNameBtn.addEventListener("click", () => {
   continueToGamesOnAccepted = false;
   saveName();
 });
-document.getElementById("guestRandomNameBtn")?.addEventListener("click", () => { nameInput.value = `მეგობარი${Math.floor(1000 + Math.random() * 9000)}`; nameInput.focus(); });
+document.getElementById("guestRandomNameBtn")?.addEventListener("click", () => {
+  const randomName = `მეგობარი${Math.floor(1000 + Math.random() * 9000)}`;
+  saveName(false, randomName);
+});
 window.gaicaniGuestSelectedAvatar = "avatar1.png";
 const guestAvatarGrid = document.getElementById("guest-avatar-grid");
 ["avatar1.png","avatar2.png","avatar3.png","avatar4.png","avatar5.png","avatar6.png","avatar7.png","avatar8.png","avatar9.jpg","avatar10.jpg","avatar11.jpg","avatar12.jpg","avatar13.jpg","avatar14.jpg","avatar15.jpg","avatar16.jpg","avatar17.jpg","avatar18.jpg","avatar19.jpg","avatar20.jpg","avatar21.jpg","avatar22.jpg","avatar23.jpg","avatar24.jpg"].forEach(file => {
@@ -2208,6 +2211,13 @@ const guestAvatarGrid = document.getElementById("guest-avatar-grid");
   option.innerHTML = `<img src="/${file}" alt="დროებითი პროფილის ფოტო" loading="lazy">`;
   option.addEventListener("click", () => { guestAvatarGrid.querySelectorAll(".avatar-picker-option").forEach(x => x.classList.remove("selected")); option.classList.add("selected"); window.gaicaniGuestSelectedAvatar = file; });
   guestAvatarGrid?.appendChild(option);
+});
+const guestAvatarMoreBtn = document.getElementById("guestAvatarMoreBtn");
+guestAvatarMoreBtn?.addEventListener("click", () => {
+  const expanded = guestAvatarGrid.classList.toggle("is-expanded");
+  guestAvatarMoreBtn.setAttribute("aria-expanded", String(expanded));
+  guestAvatarMoreBtn.textContent = expanded ? "ნაკლები ფოტო" : "მეტი ფოტო";
+  if (expanded) guestAvatarGrid.scrollIntoView({ block: "nearest", behavior: "smooth" });
 });
 nameInput.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); saveName(); } });
 
@@ -2316,15 +2326,10 @@ document.addEventListener("DOMContentLoaded", () => {
     if (nameInput.value.trim()) saveName();
     else {
       nameModal.style.display = "flex";
-      showNameError("ჯერ აირჩიე დროებითი სახელი ან დააჭირე „შემთხვევითი სახელი“-ს, შემდეგ გახსენი თამაშები.");
+      showNameError("ჯერ აირჩიე დროებითი სახელი ან დაიწყე შემთხვევითი სახელით, შემდეგ გახსენი თამაშები.");
       nameInput.focus();
     }
   });
-  document.getElementById("saveNameForGames")?.addEventListener("click", () => {
-    continueToGamesOnAccepted = true;
-    saveName();
-  });
-
   // Registered accounts are submitted after the socket confirms authentication.
   const _hasToken = (() => { try { return !!localStorage.getItem("gaicani_auth_token"); } catch(_){return false;} })();
   if (!_hasToken) {

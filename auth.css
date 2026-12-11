@@ -142,6 +142,27 @@
   border-color: #5865f2;
   box-shadow: 0 0 0 2px rgba(88,101,242,0.35);
 }
+.guest-avatar-grid:not(.is-expanded) > :nth-child(n+5) { display: none; }
+.guest-avatar-grid.is-expanded {
+  max-height: 150px;
+  overflow-y: auto;
+  padding: 4px;
+  overscroll-behavior: contain;
+}
+.guest-avatar-more {
+  display: block;
+  margin: -7px auto 12px;
+  padding: 6px 14px;
+  border: 1px solid rgba(255,255,255,.16);
+  border-radius: 999px;
+  background: rgba(255,255,255,.06);
+  color: #d8d1ef;
+  font: inherit;
+  font-size: .8em;
+  font-weight: 700;
+  cursor: pointer;
+}
+.guest-avatar-more:hover { background: rgba(255,255,255,.12); color: #fff; }
 .dash-change-avatar-btn {
   margin-top: 6px;
   padding: 4px 10px;
