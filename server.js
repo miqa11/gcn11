@@ -3561,11 +3561,22 @@ io.on("connection", (socket) => {
     let trimmed = name.trim();
 
     // A temporary wallet belongs to the browser session, never to a supplied display name.
-    if (!socket._regUser && authReservedNames.has(trimmed.toLowerCase())) {
-      socket.emit("nameTaken");
-      return;
+    if (!socket._regUser) {
+      const lower = trimmed.toLowerCase();
+      if (authReservedNames.has(lower) || registeredUsers.has(lower) || activeUsernames.has(lower) || GUEST_NAME_RE.test(trimmed) || isStaffName(trimmed)) {
+        socket.emit("nameTaken");
+        return;
+      }
+      if (trimmed.length < NAME_MIN || trimmed.length > NAME_MAX || !/^[\w\u10D0-\u10FF\s\-.]+$/.test(trimmed)) {
+        socket.emit("nameRejected", { message: "სახელი უნდა შეიცავდეს 2–20 დასაშვებ სიმბოლოს." });
+        return;
+      }
+      if (findBannedWord(trimmed) || matchesBlockedUsername(trimmed)) {
+        socket.emit("nameRejected", { message: ABUSE_WORD_MESSAGE });
+        return;
+      }
+      authenticateGuest(socket, trimmed);
     }
-    if (!socket._regUser) authenticateGuest(socket);
     if (!socket._regUser) return;
     if (!socket._regUser.isGuest) trimmed = socket._regUser.username;
     if (!trimmed) return;
@@ -5642,13 +5653,10 @@ const FLAPPY_COIN_SCORE   = 30;
 const FLAPPY_COIN_REWARD  = 10000;
 
 // ── Guest names ──────────────────────────────────────────────────────────
-// Anyone without a real registered account is always "სტუმარი" + 4 digits.
-// They can't choose a name — only registered (accountable) users can.
-// Every path that can set a name (random-chat setName, auth:guest, and
-// auth:guest:rename) goes through this same pattern, so there's no side
-// door left open. The pattern is ALSO what lets a guest keep the same
-// assigned name while moving between pages — an incoming name matching it
-// is accepted as "this is still me", anything else is replaced.
+// Temporary players can choose a clean, available name for their session.
+// The legacy "სტუმარი####" form remains reserved for older clients that
+// authenticate without a chosen name. The wallet cookie, not the display
+// name, keeps a temporary player's balance and identity across game pages.
 const GUEST_NAME_RE = /^სტუმარი\d{4}$/;
 
 function generateGuestName() {
@@ -5682,7 +5690,7 @@ function endGuestSession(socket) {
   }
 }
 
-function authenticateGuest(socket) {
+function authenticateGuest(socket, preferredUsername = null) {
   const key = socket.request.gaicaniGuestWallet || guestWalletKey(socket.request);
   const wallet = guestWallets.get(key);
   if (wallet?.expiresAt && Date.now() >= wallet.expiresAt) {
@@ -5690,7 +5698,16 @@ function authenticateGuest(socket) {
     guestWallets.delete(key);
   }
   const user = registeredUsers.get(guestWallets.get(key)?.lc);
-  const username = user?.isGuest ? user.username : generateGuestName();
+  let username = user?.isGuest ? user.username : null;
+  if (!username && typeof preferredUsername === "string") {
+    const clean = preferredUsername.trim(), lc = clean.toLowerCase();
+    const valid = clean.length >= NAME_MIN && clean.length <= NAME_MAX && /^[\w\u10D0-\u10FF\s\-.]+$/.test(clean) &&
+      !GUEST_NAME_RE.test(clean) && !isStaffName(clean) && !findBannedWord(clean) && !matchesBlockedUsername(clean) &&
+      !registeredUsers.has(lc) && !authReservedNames.has(lc) && !activeUsernames.has(lc) && !isRetiredName(lc);
+    if (!valid) { socket.emit("auth:invalid"); return null; }
+    username = clean;
+  }
+  if (!username) username = generateGuestName();
   if (username) startGuestSession(socket, username);
   else socket.emit("auth:invalid");
   return username;
@@ -11321,9 +11338,10 @@ io.on("connection", (socket) => {
   });
 
   // Resume the browser’s temporary game balance, or create a new guest.
-  socket.on("auth:guest", () => {
+  socket.on("auth:guest", (data = {}) => {
     if (socket._regUser) return;
-    authenticateGuest(socket);
+    const preferredUsername = typeof data === "string" ? data : data?.preferredUsername;
+    authenticateGuest(socket, preferredUsername);
     evictGhostOf(socket);
   });
 
@@ -11339,15 +11357,13 @@ io.on("connection", (socket) => {
     announceOnlineChanged();
   });
 
-  // ── auth:guest:rename — DISABLED. Guests can no longer choose a name at
-  // all; only registered accounts get a name of their own. Rejected here on
-  // the server (not just hidden in the UI) so an old cached page or a
-  // hand-crafted request can't still rename. Registering is the way to get
-  // a real name, so the error says exactly that. ──────────────────────
+  // ── auth:guest:rename — disabled after session creation. Guests pick a
+  // temporary name on the entry screen; old or forged rename requests remain
+  // rejected so the handle stays stable while games are in progress. ──────
   socket.on("auth:guest:rename", () => {
     socket.emit("auth:guest:renameResult", {
       success: false,
-      error: "სტუმრებს სახელის შეცვლა არ შეუძლიათ — დარეგისტრირდი, რომ საკუთარი სახელი გქონდეს",
+      error: "სესიის დაწყების შემდეგ დროებითი სახელის შეცვლა აღარ შეიძლება.",
     });
   });
 
