@@ -3503,7 +3503,6 @@ io.on("connection", (socket) => {
 
   // ── Username registration ────────────────────────────────────────────────
   socket.on("setName", (data) => {
-    if (GUEST_GAMES_ONLY) return socket.emit("nameRejected", { message: "ჩატი დროებით მიუწვდომელია. ითამაშეთ სტუმრის რეჟიმში." });
     evictGhostOf(socket);   // an app-switch ghost of this user must let go before we resume
     // Accept either plain string (legacy) or { name, token, powAnswer } object
     let name, token, powAnswer, webdriver, resumeChat, takeover;
@@ -3755,7 +3754,7 @@ io.on("connection", (socket) => {
   }
 
   socket.on("findPartner", () => {
-    if (GUEST_GAMES_ONLY || !socket.userName || socket.partner) return;
+    if (!socket.userName || socket.partner) return;
     socket.lastPartnerName = "";
     tryFindPartner();
   });
@@ -3988,7 +3987,7 @@ io.on("connection", (socket) => {
 
   // ── Next ─────────────────────────────────────────────────────────────────
   socket.on("next", (options) => {
-    if (GUEST_GAMES_ONLY || !socket._randomChatName || !socket.userName) return;
+    if (!socket._randomChatName || !socket.userName) return;
 
     if (socket.partner) {
       const oldPartner   = socket.partner;
@@ -6404,7 +6403,7 @@ function registrationNameSuggestions(username) {
 
 // POST /api/auth/register
 app.post("/api/auth/register", authLimiter, express.json({ limit: "5kb" }), async (req, res) => {
-  if (GUEST_GAMES_ONLY) return res.status(403).json({ error: "რეგისტრაცია დროებით შეჩერებულია. თამაშებისთვის გამოიყენეთ სტუმრის რეჟიმი." });
+  if (GUEST_GAMES_ONLY) return res.status(403).json({ error: "რეგისტრაცია დროებით შეჩერებულია. გამოიყენეთ სტუმრის რეჟიმი." });
   const { username, password, avatar, profile } = req.body || {};
   if (!username || !password || typeof username !== "string" || typeof password !== "string")
     return res.status(400).json({ error: "სახელი და პაროლი სავალდებულოა" });
@@ -6561,7 +6560,7 @@ app.post("/api/auth/bio", express.json({ limit: "1kb" }), (req, res) => {
 
 // POST /api/auth/login
 app.post("/api/auth/login", authLimiter, express.json({ limit: "5kb" }), async (req, res) => {
-  if (GUEST_GAMES_ONLY) return res.status(403).json({ error: "ანგარიშით შესვლა დროებით შეჩერებულია. თამაშებისთვის გამოიყენეთ სტუმრის რეჟიმი." });
+  if (GUEST_GAMES_ONLY) return res.status(403).json({ error: "ანგარიშით შესვლა დროებით შეჩერებულია. გამოიყენეთ სტუმრის რეჟიმი." });
   const { username, password } = req.body || {};
   if (!username || !password)
     return res.status(400).json({ error: "სახელი და პაროლი სავალდებულოა" });
@@ -6635,7 +6634,7 @@ app.post("/api/auth/logout", express.json({ limit: "1kb" }), (req, res) => {
 
 // POST /api/auth/verify
 app.post("/api/auth/verify", express.json({ limit: "1kb" }), (req, res) => {
-  if (GUEST_GAMES_ONLY) return res.status(403).json({ error: "ახლა ხელმისაწვდომია მხოლოდ სტუმრის რეჟიმის თამაშები." });
+  if (GUEST_GAMES_ONLY) return res.status(403).json({ error: "ახლა ხელმისაწვდომია მხოლოდ სტუმრის რეჟიმი." });
   const { token } = req.body || {};
   if (!token) return res.status(401).json({ error: "No token" });
 
