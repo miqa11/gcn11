@@ -1,6 +1,29 @@
+.session-ad-wheel-offer {
+  display: grid;
+  width: 100%;
+  gap: 4px;
+  margin: 0 0 12px;
+  padding: 12px 14px;
+  border: 1px solid rgba(245, 207, 122, .52);
+  border-radius: 14px;
+  background: linear-gradient(120deg, rgba(133, 69, 226, .28), rgba(245, 192, 78, .12));
+  color: #ffe7a8;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.session-ad-wheel-offer[hidden] { display: none !important; }
+.session-ad-wheel-offer span { font-weight: 900; }
+.session-ad-wheel-offer small { color: #d6cce9; font-size: .8rem; line-height: 1.35; }
+.session-ad-wheel-offer:active { transform: scale(.99); }
 .session-ad-wheel {
-  margin: 0 0 14px;
-  padding: 18px 16px 16px;
+  position: fixed;
+  inset: 0;
+  width: min(420px, calc(100vw - 28px));
+  max-height: min(90dvh, 640px);
+  overflow: auto;
+  margin: auto;
+  padding: 22px 18px 18px;
   text-align: center;
   color: #f7f2ff;
   border: 1px solid rgba(245, 207, 122, .56);
@@ -10,8 +33,22 @@
     linear-gradient(155deg, #28194b, #17112e 76%);
   box-shadow: 0 18px 48px rgba(6, 3, 20, .48), inset 0 1px 0 rgba(255, 255, 255, .12);
 }
-.session-ad-wheel[hidden] { display: none !important; }
-.guest-identity-fields[hidden] { display: none !important; }
+.session-ad-wheel::backdrop { background: rgba(7, 4, 18, .76); backdrop-filter: blur(7px); }
+.session-ad-wheel-close {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  display: grid;
+  width: 34px;
+  height: 34px;
+  place-items: center;
+  border: 1px solid rgba(255,255,255,.18);
+  border-radius: 50%;
+  background: rgba(255,255,255,.07);
+  color: #fff;
+  font: inherit;
+  cursor: pointer;
+}
 .session-ad-wheel-kicker {
   color: #ffe19a;
   font-size: .76rem;
@@ -109,16 +146,8 @@
 }
 .session-ad-wheel-actions button:active { transform: scale(.985); }
 .session-ad-wheel-actions button:disabled { cursor: wait; opacity: .72; }
-.session-ad-wheel-actions #sessionAdWheelContinue {
-  min-height: 36px;
-  border-color: rgba(255, 255, 255, .2);
-  background: rgba(255, 255, 255, .055);
-  color: #d9d1ed;
-  font-size: .83rem;
-  box-shadow: none;
-}
 @media (max-width: 380px) {
-  .session-ad-wheel { padding: 14px 12px 12px; }
+  .session-ad-wheel { padding: 20px 12px 12px; }
   .session-ad-wheel-stage { width: min(42vw, 150px); }
 }
 @media (prefers-reduced-motion: reduce) {
