@@ -250,8 +250,24 @@ const io     = new Server(server, {
   },
 });
 const GUEST_WALLET_COOKIE = "gaicani_guest_wallet";
+const AD_WHEEL_COOKIE = "gaicani_ad_session";
+const AD_WHEEL_SESSION_TTL_MS = 24 * 60 * 60 * 1000;
+const adWheelSessions = new Map(); // Session-cookie token → { expiresAt, spins, lastSpinAt, adFree }
 function guestWalletKey(req) {
   return /(?:^|;\s*)gaicani_guest_wallet=([a-f0-9]{64})(?:;|$)/.exec(req.headers.cookie || "")?.[1];
+}
+function adWheelSessionKey(req) {
+  return new RegExp("(?:^|;\\s*)" + AD_WHEEL_COOKIE + "=([a-f0-9]{64})(?:;|$)").exec(req.headers.cookie || "")?.[1];
+}
+function getAdWheelSession(req) {
+  const key = adWheelSessionKey(req), session = key && adWheelSessions.get(key);
+  if (!session) return null;
+  if (Date.now() >= session.expiresAt) { adWheelSessions.delete(key); return null; }
+  return session;
+}
+function pruneAdWheelSessions(now = Date.now()) {
+  for (const [key, session] of adWheelSessions) if (now >= session.expiresAt) adWheelSessions.delete(key);
+  while (adWheelSessions.size > 50000) adWheelSessions.delete(adWheelSessions.keys().next().value);
 }
 io.engine.on("initial_headers", (headers, req) => {
   if (guestWalletKey(req)) return;
@@ -6691,10 +6707,11 @@ function requireRegAuth(req, res) {
 
 app.get("/api/ads/eligibility", (req, res) => {
   res.setHeader("Cache-Control", "private, no-store");
+  const sessionReward = !!getAdWheelSession(req)?.adFree;
   const token = (req.headers.authorization || "").replace("Bearer ", "").trim();
   if (token) {
     const auth = requireRegAuth(req, res);
-    if (auth) res.json({ adsAllowed: !isVip(auth.user), isGuest: false, vipUntil: flappyVipUntil(auth.user) });
+    if (auth) res.json({ adsAllowed: !sessionReward && !isVip(auth.user), isGuest: false, sessionAdFree: sessionReward, vipUntil: flappyVipUntil(auth.user) });
     return;
   }
   const wallet = guestWallets.get(guestWalletKey(req));
@@ -6702,10 +6719,31 @@ app.get("/api/ads/eligibility", (req, res) => {
     ? registeredUsers.get(wallet.lc)
     : null;
   if (guest?.isGuest) {
-    res.json({ adsAllowed: !isVip(guest), isGuest: true, vipUntil: flappyVipUntil(guest) });
+    res.json({ adsAllowed: !sessionReward && !isVip(guest), isGuest: true, sessionAdFree: sessionReward, vipUntil: flappyVipUntil(guest) });
     return;
   }
-  res.json({ adsAllowed: true, isGuest: false, vipUntil: 0 });
+  res.json({ adsAllowed: !sessionReward, isGuest: false, sessionAdFree: sessionReward, vipUntil: 0 });
+});
+
+app.post("/api/ads/wheel-spin", express.json({ limit: "1kb" }), (req, res) => {
+  res.setHeader("Cache-Control", "private, no-store");
+  const now = Date.now();
+  let key = adWheelSessionKey(req), session = key && adWheelSessions.get(key);
+  if (session && now >= session.expiresAt) { adWheelSessions.delete(key); session = null; }
+  if (!session) {
+    pruneAdWheelSessions(now);
+    key = authToken();
+    session = { expiresAt: now + AD_WHEEL_SESSION_TTL_MS, spins: 0, lastSpinAt: 0, adFree: false };
+    adWheelSessions.set(key, session);
+    res.append("Set-Cookie", `${AD_WHEEL_COOKIE}=${key}; Path=/; HttpOnly; SameSite=Lax${secureCookieFlag(req)}`);
+  }
+  if (session.adFree) { res.json({ won: true, sessionAdFree: true, alreadyWon: true }); return; }
+  if (now - session.lastSpinAt < 2500) { res.status(429).json({ error: "spin_too_soon" }); return; }
+  session.lastSpinAt = now;
+  session.spins++;
+  const won = crypto.randomInt(0, 5) === 0;
+  if (won) session.adFree = true;
+  res.json({ won, sessionAdFree: won });
 });
 
 // GET /api/users/profile?username=X — a small public-profile snapshot for

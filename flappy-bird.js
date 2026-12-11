@@ -386,7 +386,7 @@
   }
 
   function updateVip(isPro, vipUntil = 0, isGuest = authenticatedAsGuest) {
-    isVip = !!isPro;
+    isVip = !!isPro || !!window.gaicaniGuestVip || document.documentElement.hasAttribute("data-gaicani-vip");
     if (isGuest) window.GaicaniAds?.setGuestVip(isVip, vipUntil); else window.GaicaniAds?.setVip(isVip);
     if (isVip && state === STATE.ENTRY) prepareRound();
     if (!isVip && state === STATE.READY && !adOpenedForRound) showEntry();
@@ -395,7 +395,12 @@
   // Keep this in the click handler so the browser treats the ad as a user action.
   function openRound() {
     if (state !== STATE.ENTRY && state !== STATE.OVER) return;
-    if (isVip) { prepareRound(); return; }
+    if (window.gaicaniAdEligibilityReady === false) {
+      showToast("სესიის რეკლამის სტატუსი მოწმდება — მოიცადე წამით და სცადე თავიდან.");
+      return;
+    }
+    const eligibility = window.gaicaniAdsEligibility;
+    if (isVip || window.gaicaniGuestVip || document.documentElement.hasAttribute("data-gaicani-vip") || eligibility?.sessionAdFree || eligibility?.adsAllowed === false) { prepareRound(); return; }
     if (window.GaicaniAds.openDirect()) { prepareRound(true); return; }
     showEntry();
     elAdLink.href = window.GaicaniAds.directUrl;

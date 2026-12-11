@@ -3,6 +3,7 @@
 
   const adUrl = "https://asiafilm.org/4/571e76e282a4fd87910b5d148c88fd3f";
   const guestVipStorageKey = "gaicani_guest_vip_until";
+  window.gaicaniAdEligibilityReady = false;
   function openAd() {
     let popup;
     try {
@@ -27,6 +28,24 @@
   let liveVip;
   let eligibilityResolved = false;
   let adsStarted = false;
+  let wheelPending = window.gaicaniAdWheelPending === true;
+  let wheelResolved = !wheelPending;
+  let sessionWheelReward = false;
+  let wheelChannel = null;
+  try { if (typeof BroadcastChannel === "function") wheelChannel = new BroadcastChannel("gaicani-ad-session"); } catch {}
+  function applySessionWheelReward() {
+    sessionWheelReward = true;
+    wheelPending = false;
+    wheelResolved = true;
+    window.gaicaniAdWheelPending = false;
+    window.gaicaniAdWheelResolved = true;
+    window.gaicaniGuestVip = true;
+    liveVip = true;
+    html.setAttribute("data-gaicani-vip", "");
+  }
+  wheelChannel?.addEventListener("message", (event) => {
+    if (event.data === "session-ad-free") applySessionWheelReward();
+  });
   try {
     const savedVipUntil = Number(localStorage.getItem(guestVipStorageKey)) || 0;
     if (savedVipUntil > Date.now()) {
@@ -36,6 +55,7 @@
     } else localStorage.removeItem(guestVipStorageKey);
   } catch {}
   function enableAds() {
+    if (wheelPending && !wheelResolved) return;
     if (liveVip === true || adsStarted) return;
     const template = document.getElementById("gaicani-ad-tags");
     if (!template) return;
@@ -51,12 +71,13 @@
 
   function setVip(isVip) {
     const wasVip = liveVip === true || html.hasAttribute("data-gaicani-vip");
-    liveVip = !!isVip;
+    liveVip = sessionWheelReward || !!isVip;
     html.toggleAttribute("data-gaicani-vip", liveVip);
     if (wasVip && !liveVip && eligibilityResolved) enableAds();
   }
 
   function setGuestVip(isVip, vipUntil = 0) {
+    if (sessionWheelReward) { window.gaicaniGuestVip = true; setVip(true); return; }
     const until = Number(vipUntil) || 0;
     const active = !!isVip && until > Date.now();
     window.gaicaniGuestVip = active;
@@ -67,11 +88,25 @@
     setVip(active);
   }
 
+  function resolveWheel(adFree) {
+    wheelPending = false;
+    wheelResolved = true;
+    window.gaicaniAdWheelPending = false;
+    window.gaicaniAdWheelResolved = true;
+    if (adFree) {
+      applySessionWheelReward();
+      wheelChannel?.postMessage("session-ad-free");
+      return;
+    }
+    if (eligibilityResolved && liveVip !== true) enableAds();
+  }
+
   window.GaicaniAds = {
     directUrl: adUrl,
-    openDirect: openAd,
+    openDirect: () => sessionWheelReward || liveVip === true ? false : openAd(),
     setVip,
     setGuestVip,
+    resolveWheel,
   };
 
   // Use the server's guest wallet cookie as the source of truth, so a guest's
@@ -83,11 +118,21 @@
     const response = await fetch("/api/ads/eligibility", { headers, cache: "no-store" });
     if (!response.ok) {
       eligibilityResolved = true;
+      window.gaicaniAdsEligibility = { adsAllowed: liveVip !== true, isGuest: false, sessionAdFree: false, vipUntil: 0 };
+      window.gaicaniAdEligibilityReady = true;
+      window.dispatchEvent(new Event("gaicani-ads-eligibility"));
       if (!token) enableAds();
       return;
     }
-    const { adsAllowed, isGuest, vipUntil } = await response.json();
+    const { adsAllowed, isGuest, vipUntil, sessionAdFree } = await response.json();
     eligibilityResolved = true;
+    window.gaicaniAdsEligibility = { adsAllowed: adsAllowed === true, isGuest: !!isGuest, sessionAdFree: !!sessionAdFree, vipUntil: Number(vipUntil) || 0 };
+    window.gaicaniAdEligibilityReady = true;
+    window.dispatchEvent(new Event("gaicani-ads-eligibility"));
+    if (sessionAdFree) {
+      applySessionWheelReward();
+      return;
+    }
     if (isGuest) setGuestVip(adsAllowed !== true, vipUntil);
     else {
       setGuestVip(false, 0);
@@ -96,6 +141,9 @@
     if (adsAllowed === true && liveVip !== true) enableAds();
   } catch {
     eligibilityResolved = true;
+    window.gaicaniAdsEligibility = { adsAllowed: true, isGuest: false, sessionAdFree: false, vipUntil: 0 };
+    window.gaicaniAdEligibilityReady = true;
+    window.dispatchEvent(new Event("gaicani-ads-eligibility"));
     if (!token && liveVip !== true) enableAds();
   }
 })();
