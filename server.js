@@ -250,24 +250,8 @@ const io     = new Server(server, {
   },
 });
 const GUEST_WALLET_COOKIE = "gaicani_guest_wallet";
-const AD_WHEEL_COOKIE = "gaicani_ad_session";
-const AD_WHEEL_SESSION_TTL_MS = 24 * 60 * 60 * 1000;
-const adWheelSessions = new Map(); // Session-cookie token → { expiresAt, spins, lastSpinAt, adFree }
 function guestWalletKey(req) {
   return /(?:^|;\s*)gaicani_guest_wallet=([a-f0-9]{64})(?:;|$)/.exec(req.headers.cookie || "")?.[1];
-}
-function adWheelSessionKey(req) {
-  return new RegExp("(?:^|;\\s*)" + AD_WHEEL_COOKIE + "=([a-f0-9]{64})(?:;|$)").exec(req.headers.cookie || "")?.[1];
-}
-function getAdWheelSession(req) {
-  const key = adWheelSessionKey(req), session = key && adWheelSessions.get(key);
-  if (!session) return null;
-  if (Date.now() >= session.expiresAt) { adWheelSessions.delete(key); return null; }
-  return session;
-}
-function pruneAdWheelSessions(now = Date.now()) {
-  for (const [key, session] of adWheelSessions) if (now >= session.expiresAt) adWheelSessions.delete(key);
-  while (adWheelSessions.size > 50000) adWheelSessions.delete(adWheelSessions.keys().next().value);
 }
 io.engine.on("initial_headers", (headers, req) => {
   if (guestWalletKey(req)) return;
@@ -2030,7 +2014,6 @@ app.post(ROUTE.setPro, ownerOnly, (req, res) => {
 
   user.isPro = pro;
   delete user.flappyVipUntil;
-  scheduleFlappyVipExpiry(user);
   const notified = updateVipStatus(user);
 
   console.log(`[ADMIN] ${pro ? "Granted" : "Revoked"} pro status for "${user.username}"`);
@@ -5005,9 +4988,9 @@ const SHOP_AVATARS = { "avatar29.jpg": 5000, "avatar30.jpg": 10000, "avatar31.jp
 const THEME_PRICE = 5000;
 // 👑 VIP members get every picture and profile style for free (for as long
 // as they're VIP), plus the crown picture that only VIPs can wear.
-const flappyVipUntil = (u) => u && !u.isPro && u.flappyVipUntil > Date.now() ? u.flappyVipUntil : 0;
-const isVip = (u) => !!(u && (u.isPro || flappyVipUntil(u)));
-const flappyVipTimers = new Map();
+// Flappy Bird no longer grants temporary VIP; preserve the legacy API field as zero.
+const flappyVipUntil = () => 0;
+const isVip = (u) => !!(u && u.isPro);
 
 function updateVipStatus(user) {
   if (user.avatar && user.avatar !== SUPPORT_AVATAR && !avatarUnlocked(user, user.avatar)) user.avatar = DEFAULT_AVATAR;
@@ -5020,20 +5003,6 @@ function updateVipStatus(user) {
   return sockets.size;
 }
 
-function scheduleFlappyVipExpiry(user) {
-  clearTimeout(flappyVipTimers.get(user));
-  flappyVipTimers.delete(user);
-  const until = flappyVipUntil(user);
-  if (!until) return;
-  const timer = setTimeout(() => {
-    flappyVipTimers.delete(user);
-    if (registeredUsers.get(user.username.toLowerCase()) !== user) return;
-    if (flappyVipUntil(user)) { scheduleFlappyVipExpiry(user); return; }
-    delete user.flappyVipUntil;
-    updateVipStatus(user);
-  }, Math.max(1, until - Date.now())).unref();
-  flappyVipTimers.set(user, timer);
-}
 const VIP_AVATAR = "avatar-vip.jpg";
 function avatarUnlocked(u, file) {
   if (file === VIP_AVATAR) return isVip(u);
@@ -5646,8 +5615,6 @@ function publicProfileOf(u) {
 }
 
 // Flappy Bird rewards
-const FLAPPY_VIP_SCORE    = 30;
-const FLAPPY_VIP_MS       = 12 * 60 * 60 * 1000;
 // Going past this score earns coins (poker + blackjack), once a Georgian day.
 const FLAPPY_COIN_SCORE   = 30;
 const FLAPPY_COIN_REWARD  = 10000;
@@ -6134,15 +6101,20 @@ function _saveStreaksToDisk() {
 function loadAuthUsers() {
   try {
     const obj = readJsonFile(USERS_FILE);
+    let removedLegacyFlappyVip = false;
     for (const u of Object.values(obj)) {
       if (!u.avatar || !(AVAILABLE_AVATARS.includes(u.avatar) || (u.avatar === SUPPORT_AVATAR && u.isAdmin) || (u.avatar === VIP_AVATAR && isVip(u)))) u.avatar = DEFAULT_AVATAR;
       // Stray requests from people who are already friends (the server used
       // to accept those) — they showed up as "pending" next to the friendship.
       if (Array.isArray(u.pendingRequests) && Array.isArray(u.friends)) u.pendingRequests = u.pendingRequests.filter(x => !u.friends.includes(x));
+      if (Object.prototype.hasOwnProperty.call(u, "flappyVipUntil")) {
+        delete u.flappyVipUntil;
+        removedLegacyFlappyVip = true;
+      }
       registeredUsers.set(u.username.toLowerCase(), u);
       authReservedNames.add(u.username.toLowerCase());
-      scheduleFlappyVipExpiry(u);
     }
+    if (removedLegacyFlappyVip) saveAuthUsers();
     console.log(`[AUTH] Loaded ${registeredUsers.size} registered user(s)`);
   } catch { /* first run */ }
 }
@@ -6724,11 +6696,10 @@ function requireRegAuth(req, res) {
 
 app.get("/api/ads/eligibility", (req, res) => {
   res.setHeader("Cache-Control", "private, no-store");
-  const sessionReward = !!getAdWheelSession(req)?.adFree;
   const token = (req.headers.authorization || "").replace("Bearer ", "").trim();
   if (token) {
     const auth = requireRegAuth(req, res);
-    if (auth) res.json({ adsAllowed: !sessionReward && !isVip(auth.user), isGuest: false, sessionAdFree: sessionReward, vipUntil: flappyVipUntil(auth.user) });
+    if (auth) res.json({ adsAllowed: true, isGuest: false, sessionAdFree: false, vipUntil: flappyVipUntil(auth.user) });
     return;
   }
   const wallet = guestWallets.get(guestWalletKey(req));
@@ -6736,31 +6707,10 @@ app.get("/api/ads/eligibility", (req, res) => {
     ? registeredUsers.get(wallet.lc)
     : null;
   if (guest?.isGuest) {
-    res.json({ adsAllowed: !sessionReward && !isVip(guest), isGuest: true, sessionAdFree: sessionReward, vipUntil: flappyVipUntil(guest) });
+    res.json({ adsAllowed: true, isGuest: true, sessionAdFree: false, vipUntil: 0 });
     return;
   }
-  res.json({ adsAllowed: !sessionReward, isGuest: false, sessionAdFree: sessionReward, vipUntil: 0 });
-});
-
-app.post("/api/ads/wheel-spin", express.json({ limit: "1kb" }), (req, res) => {
-  res.setHeader("Cache-Control", "private, no-store");
-  const now = Date.now();
-  let key = adWheelSessionKey(req), session = key && adWheelSessions.get(key);
-  if (session && now >= session.expiresAt) { adWheelSessions.delete(key); session = null; }
-  if (!session) {
-    pruneAdWheelSessions(now);
-    key = authToken();
-    session = { expiresAt: now + AD_WHEEL_SESSION_TTL_MS, spins: 0, lastSpinAt: 0, adFree: false };
-    adWheelSessions.set(key, session);
-    res.append("Set-Cookie", `${AD_WHEEL_COOKIE}=${key}; Path=/; HttpOnly; SameSite=Lax${secureCookieFlag(req)}`);
-  }
-  if (session.adFree) { res.json({ won: true, sessionAdFree: true, alreadyWon: true }); return; }
-  if (now - session.lastSpinAt < 2500) { res.status(429).json({ error: "spin_too_soon" }); return; }
-  session.lastSpinAt = now;
-  session.spins++;
-  const won = crypto.randomInt(0, 5) === 0;
-  if (won) session.adFree = true;
-  res.json({ won, sessionAdFree: won });
+  res.json({ adsAllowed: true, isGuest: false, sessionAdFree: false, vipUntil: 0 });
 });
 
 // GET /api/users/profile?username=X — a small public-profile snapshot for
@@ -11786,14 +11736,6 @@ io.on("connection", (socket) => {
       saveAuthUsers();
     }
 
-    // Only accepted rounds can grant or renew temporary VIP.
-    const vipGranted = numScore >= FLAPPY_VIP_SCORE && !isVip(user);
-    if (vipGranted) {
-      user.flappyVipUntil = Date.now() + FLAPPY_VIP_MS;
-      scheduleFlappyVipExpiry(user);
-      updateVipStatus(user);
-    }
-
     // ── Reward: 10,000 coins for going past 30, once a day ─────────────────
     // Same anti-cheat as above. Once a day, because the anti-cheat can only
     // check that a score wasn't faster than physically possible.
@@ -11810,7 +11752,7 @@ io.on("connection", (socket) => {
       score: numScore,
       personalBest: user.flappyHighScore || 0,
       isNewBest,
-      isPro: isVip(user), vipGranted, vipUntil: flappyVipUntil(user),
+      isPro: isVip(user),
       coinsGranted, coinsPending,
       coinRewardToday: user.flappyCoinDay === georgiaDay(),
     });

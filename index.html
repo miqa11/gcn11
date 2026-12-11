@@ -62,7 +62,6 @@
   <link rel="stylesheet" href="style.css" />
   <link rel="stylesheet" href="games.css" />
   <link rel="stylesheet" href="auth.css" />
-  <link rel="stylesheet" href="session-ad-wheel.css" />
   <link rel="stylesheet" href="music.css" />
   <link rel="stylesheet" href="style-MOBILE-FIX.css" />
   <style>
@@ -581,28 +580,6 @@ body:not(.rc-theme-light):not(.rc-theme-pink):not(.rc-theme-ocean):not(.rc-theme
           </div>
         </div>
 
-        <button id="sessionAdWheelOffer" class="session-ad-wheel-offer" type="button" hidden>
-          <span>🚫 რეკლამის გათიშვა</span>
-          <small>🎡 დააჭირე გასახსნელად — მოგებისას რეკლამები ამ სესიაზე გამოირთვება</small>
-        </button>
-
-        <dialog id="sessionAdWheel" class="session-ad-wheel" aria-labelledby="sessionAdWheelTitle">
-          <button id="sessionAdWheelClose" class="session-ad-wheel-close" type="button" aria-label="დახურვა">✕</button>
-          <div class="session-ad-wheel-kicker">✨ სპეციალური ცდა</div>
-          <h2 id="sessionAdWheelTitle">გინდა ბორბალი დაატრიალო?</h2>
-          <p>მოგების შემთხვევაში რეკლამები მიმდინარე სესიაზე სრულად გამოირთვება. ყოველი ცდისას რეკლამა ახალ ფანჯარაში გაიხსნება.</p>
-          <div class="session-ad-wheel-stage">
-            <span class="session-ad-wheel-pointer" aria-hidden="true">▼</span>
-            <div id="sessionAdWheelDisk" class="session-ad-wheel-disk" role="img" aria-label="საპრიზო ბორბალი">
-              <span class="session-ad-wheel-center" aria-hidden="true">✨</span>
-            </div>
-          </div>
-          <div id="sessionAdWheelStatus" class="session-ad-wheel-status" role="status" aria-live="polite"></div>
-          <div class="session-ad-wheel-actions">
-            <button id="sessionAdWheelSpin" type="button">🎡 რეკლამა გახსენი და დატრიალე</button>
-          </div>
-        </dialog>
-
         <div id="guestIdentityFields" class="guest-identity-fields">
         <div class="avatar-picker-label">🖼️ აირჩიე დროებითი პროფილის ფოტო</div>
         <div id="guest-avatar-grid" class="avatar-picker-grid guest-avatar-grid"></div>
@@ -817,7 +794,6 @@ body:not(.rc-theme-light):not(.rc-theme-pink):not(.rc-theme-ocean):not(.rc-theme
 <script src="/view-once.js"></script>
 <link rel="stylesheet" href="/chat-ad-countdown.css">
 <script src="/chat-ad-countdown.js"></script>
-<script src="/session-ad-wheel.js"></script>
 <script src="script.js"></script>
   <script src="games.js"></script>
   <script src="music.js"></script>

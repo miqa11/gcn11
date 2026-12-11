@@ -114,8 +114,6 @@
      ══════════════════════════════════════════════════════════════════ */
   const STATE = { ENTRY: "entry", READY: "ready", PLAYING: "playing", OVER: "over" };
   let state = STATE.ENTRY;
-  let isVip = false;
-  let adOpenedForRound = false;
   let bird, pipes, score, groundOffset, wingPhase, rafId, lastT, starsBg;
 
   let myBest = 0;
@@ -350,7 +348,6 @@
     state = STATE.PLAYING;
     lastT = 0;
     bird.vel = FB_CFG.FLAP_VELOCITY; // first tap doubles as the first flap
-    adOpenedForRound = false;
     round = requestSession();
     rafId = requestAnimationFrame(loop);
   }
@@ -374,8 +371,7 @@
     showOverlay(elEntryOverlay);
   }
 
-  function prepareRound(adOpened = false) {
-    adOpenedForRound = adOpened;
+  function prepareRound() {
     state = STATE.READY;
     hideOverlay(elEntryOverlay);
     hideOverlay(elGameOverOverlay);
@@ -385,13 +381,6 @@
     showOverlay(elStartOverlay);
   }
 
-  function updateVip(isPro, vipUntil = 0, isGuest = authenticatedAsGuest) {
-    isVip = !!isPro || !!window.gaicaniGuestVip || document.documentElement.hasAttribute("data-gaicani-vip");
-    if (isGuest) window.GaicaniAds?.setGuestVip(isVip, vipUntil); else window.GaicaniAds?.setVip(isVip);
-    if (isVip && state === STATE.ENTRY) prepareRound();
-    if (!isVip && state === STATE.READY && !adOpenedForRound) showEntry();
-  }
-
   // Keep this in the click handler so the browser treats the ad as a user action.
   function openRound() {
     if (state !== STATE.ENTRY && state !== STATE.OVER) return;
@@ -399,9 +388,7 @@
       showToast("სესიის რეკლამის სტატუსი მოწმდება — მოიცადე წამით და სცადე თავიდან.");
       return;
     }
-    const eligibility = window.gaicaniAdsEligibility;
-    if (isVip || window.gaicaniGuestVip || document.documentElement.hasAttribute("data-gaicani-vip") || eligibility?.sessionAdFree || eligibility?.adsAllowed === false) { prepareRound(); return; }
-    if (window.GaicaniAds.openDirect()) { prepareRound(true); return; }
+    if (window.GaicaniAds.openDirect()) { prepareRound(); return; }
     showEntry();
     elAdLink.href = window.GaicaniAds.directUrl;
     elAdLink.hidden = false;
@@ -507,8 +494,6 @@
 
     socket.on("disconnect", () => { authenticated = false; });
     socket.on("flappy:registerRequired", showGuestSessionError);
-    socket.on("auth:proStatusChanged", ({ isPro, vipUntil }) => updateVip(isPro, vipUntil, authenticatedAsGuest));
-
     socket.on("auth:authenticated", ({ username: authedName, isGuest, isPro, vipUntil } = {}) => {
       // Both registered users and temporary guests can play this game.
       
@@ -518,7 +503,6 @@
       elLoading.style.display = "none";
       elApp.classList.add("visible");
       authenticated = true;
-      updateVip(isPro, vipUntil, authenticatedAsGuest);
       loadLeaderboardInitial();
     });
 
@@ -528,10 +512,8 @@
       elGuestGate.classList.add("visible");
     });
 
-    socket.on("flappy:scoreResult", ({ accepted, personalBest, isNewBest, coinsGranted, coinsPending, vipGranted, isPro, vipUntil } = {}) => {
+    socket.on("flappy:scoreResult", ({ accepted, personalBest, isNewBest, coinsGranted, coinsPending } = {}) => {
       if (!accepted) return; // rejected by anti-cheat — leaderboard/best simply won't move
-      updateVip(isPro, vipUntil, authenticatedAsGuest);
-      if (vipGranted) showToast("👑 მიიღე VIP სტატუსი 12 საათით!", 5000);
       // 🪙 Past 30 → 10,000 coins (once a day) — the same coins as poker,
       // blackjack and the shop.
       if (coinsGranted) {
