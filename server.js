@@ -4444,7 +4444,7 @@ app.get(ROUTE.statsTopUsers, ownerOnly, (req, res) => {
       ms: a.ms || 0, visits: a.visits || 0, days: a.days || 0, lastAt: a.lastAt || null });
   }
   const top = (k) => rows.slice().sort((x, y) => y[k] - x[k] || y.ms - x.ms).slice(0, 20);
-  const vipUsers = [...registeredUsers.values()].filter(isVip)
+  const vipUsers = [...registeredUsers.values()].filter(u => !u.isGuest && isVip(u))
     .map(u => ({ username: u.username, vipUntil: flappyVipUntil(u) }))
     .sort((a, b) => a.vipUntil - b.vipUntil || a.username.localeCompare(b.username));
   res.json({ users: [...new Set([...top("ms"), ...top("visits"), ...top("days")])], counted: rows.length,
@@ -4988,8 +4988,8 @@ const SHOP_AVATARS = { "avatar29.jpg": 5000, "avatar30.jpg": 10000, "avatar31.jp
 const THEME_PRICE = 5000;
 // 👑 VIP members get every picture and profile style for free (for as long
 // as they're VIP), plus the crown picture that only VIPs can wear.
-const flappyVipUntil = (u) => u && !u.isGuest && !u.isPro && u.flappyVipUntil > Date.now() ? u.flappyVipUntil : 0;
-const isVip = (u) => !!(u && !u.isGuest && (u.isPro || flappyVipUntil(u)));
+const flappyVipUntil = (u) => u && !u.isPro && u.flappyVipUntil > Date.now() ? u.flappyVipUntil : 0;
+const isVip = (u) => !!(u && (u.isPro || flappyVipUntil(u)));
 const flappyVipTimers = new Map();
 
 function updateVipStatus(user) {
@@ -5670,7 +5670,7 @@ function endGuestSession(socket) {
   }
   if (![...guestSocketMap.values()].includes(lc)) {
     const wallet = guestWallets.get(socket._guestWalletKey);
-    if (wallet?.lc === lc) wallet.expiresAt = Date.now() + GUEST_TOKEN_TTL;
+    if (wallet?.lc === lc) wallet.expiresAt = Math.max(Date.now() + GUEST_TOKEN_TTL, flappyVipUntil(registeredUsers.get(lc)));
     else registeredUsers.delete(lc);
     announceOnlineChanged();
   }
@@ -5721,7 +5721,8 @@ function startGuestSession(socket, username) {
 
   socket.emit("auth:authenticated", {
     username, friends: [], pendingRequests: [], avatar: guestUser.avatar || GUEST_AVATAR, bio: guestUser.bio || "",
-    streaks: {}, isAdmin: false, isPro: false, isGuest: true, guestToken, coins: spendableCoins(guestUser, lc)
+    streaks: {}, isAdmin: false, isPro: isVip(guestUser), vipUntil: flappyVipUntil(guestUser),
+    isGuest: true, guestToken, coins: spendableCoins(guestUser, lc)
   });
   console.log(`[AUTH] ${username} started a guest session`);
   announceOnlineChanged();
@@ -6700,8 +6701,21 @@ function requireRegAuth(req, res) {
 
 app.get("/api/ads/eligibility", (req, res) => {
   res.setHeader("Cache-Control", "private, no-store");
-  const auth = requireRegAuth(req, res);
-  if (auth) res.json({ adsAllowed: !isVip(auth.user) });
+  const token = (req.headers.authorization || "").replace("Bearer ", "").trim();
+  if (token) {
+    const auth = requireRegAuth(req, res);
+    if (auth) res.json({ adsAllowed: !isVip(auth.user), isGuest: false, vipUntil: flappyVipUntil(auth.user) });
+    return;
+  }
+  const wallet = guestWallets.get(guestWalletKey(req));
+  const guest = wallet && (!wallet.expiresAt || Date.now() < wallet.expiresAt)
+    ? registeredUsers.get(wallet.lc)
+    : null;
+  if (guest?.isGuest) {
+    res.json({ adsAllowed: !isVip(guest), isGuest: true, vipUntil: flappyVipUntil(guest) });
+    return;
+  }
+  res.json({ adsAllowed: true, isGuest: false, vipUntil: 0 });
 });
 
 // GET /api/users/profile?username=X — a small public-profile snapshot for
@@ -11646,12 +11660,10 @@ io.on("connection", (socket) => {
   });
 
   // ── flappy:start — begin a new anti-cheat session for "მფრინავი ჩიტი" ────
-  // Registered accounts only. Guests carry a _regUser too (isGuest: true),
-  // so checking for _regUser alone let them through. Enforced here on the
-  // server, not just hidden in the page, so a guest can't start a session
-  // by sending the event directly.
+  // Guests play using their temporary wallet; an authenticated session is
+  // still required before the server opens a scoreable round.
   socket.on("flappy:start", (ack) => {
-    if (!socket._regUser || socket._regUser.isGuest) {
+    if (!socket._regUser) {
       socket.emit("flappy:registerRequired");
       return;
     }
@@ -11669,7 +11681,7 @@ io.on("connection", (socket) => {
 
   // ── flappy:submitScore — validate + record a finished game's score ───────
   socket.on("flappy:submitScore", ({ sessionId, score }) => {
-    if (!socket._regUser || socket._regUser.isGuest) return; // registered accounts only
+    if (!socket._regUser) return;
 
     const numScore = Number(score);
     if (!Number.isFinite(numScore) || !Number.isInteger(numScore) || numScore < 0) return;
@@ -11719,7 +11731,7 @@ io.on("connection", (socket) => {
     }
 
     // Only accepted rounds can grant or renew temporary VIP.
-    const vipGranted = numScore >= FLAPPY_VIP_SCORE && !user.isPro && !user.isGuest;
+    const vipGranted = numScore >= FLAPPY_VIP_SCORE && !isVip(user);
     if (vipGranted) {
       user.flappyVipUntil = Date.now() + FLAPPY_VIP_MS;
       scheduleFlappyVipExpiry(user);

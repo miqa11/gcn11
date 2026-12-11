@@ -1225,7 +1225,7 @@ body:not(.guest-mode) .user-avatar::after {
   width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center;
   font-size: 12px; background: #2b2454; box-shadow: 0 0 0 2px var(--gold), 0 4px 10px rgba(0,0,0,.4);
 }
-body.guest-mode .profile-actions, body.guest-mode .game-tile--flappy { display: none; }
+body.guest-mode .profile-actions { display: none; }
 html.guest-games-only .page [data-view]:not([data-view~="games"]) { display: none !important; }
 html.guest-games-only .view-head[data-view="games"] [data-view-back], html.guest-games-only #logoutBtn { display: none !important; }
 /* ── Dashboard screens: home / 👤 profile / 🎮 games ─────────────────────── */
@@ -2812,7 +2812,7 @@ function profileChipsHTML(p) {
         applyPrivacyState({ appearOffline });
         if (isGuest) {
           try { sessionStorage.setItem("gaicani_guest_username", username); } catch (_) {}
-          authUser = { username, token: guestToken || null, friends: [], pendingRequests: [], avatar: avatar || AVAILABLE_AVATARS[0], bio: bio || "", isGuest: true };
+          authUser = { username, token: guestToken || null, friends: [], pendingRequests: [], avatar: avatar || AVAILABLE_AVATARS[0], bio: bio || "", isGuest: true, isPro: !!isPro, vipUntil: vipUntil || 0 };
           enterGuestMode();
           window.GaicaniDashView?.("games");
           paintCoins(coins);
@@ -2837,8 +2837,10 @@ function profileChipsHTML(p) {
           if (avatar) authUser.avatar = avatar;
           authUser.bio = bio || "";
           authUser.isPro = !!isPro;
+          authUser.vipUntil = vipUntil || 0;
         }
-        window.GaicaniAds?.setVip(isPro);
+        if (authUser?.isGuest) window.GaicaniAds?.setGuestVip(isPro, vipUntil);
+        else window.GaicaniAds?.setVip(isPro);
         renderVipBadge(!!isPro, vipUntil);
         blockedUsers = new Set(serverBlockedUsers || []);
         if (typeof window._bindReportListener === "function") window._bindReportListener(socket);
@@ -2866,10 +2868,11 @@ function profileChipsHTML(p) {
       socket.on("coins:changed", ({ coins } = {}) => paintCoins(coins));
 
       socket.on("auth:proStatusChanged", ({ isPro, vipUntil, avatar }) => {
-        if (authUser) authUser.isPro = !!isPro;
+        if (authUser) { authUser.isPro = !!isPro; authUser.vipUntil = vipUntil || 0; }
         // VIP ended: a picture that was only free for VIP went back to the default
         if (authUser && avatar && avatar !== authUser.avatar) { authUser.avatar = avatar; paintUserAvatar(); }
-        window.GaicaniAds?.setVip(isPro);
+        if (authUser?.isGuest) window.GaicaniAds?.setGuestVip(isPro, vipUntil);
+        else window.GaicaniAds?.setVip(isPro);
         renderVipBadge(!!isPro, vipUntil);
         loadMyTheme(); // a VIP style only shows while you're VIP
       });

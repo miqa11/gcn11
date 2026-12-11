@@ -347,6 +347,7 @@
     // random chat itself runs on) regardless of registration status.
     function sendAuthToken() {
       const token = authUser?.token || storedAuthToken;
+      window.gaicaniAuthIsGuest = false;
       if (token) {
         s.emit("auth:login", { token });
       } else {
@@ -359,13 +360,16 @@
     s.on("connect", sendAuthToken);
 
     // Authentication confirmed
-    s.on("auth:authenticated", ({ username, friends, pendingRequests, avatar, isGuest, isPro }) => {
+    s.on("auth:authenticated", ({ username, friends, pendingRequests, avatar, isGuest, isPro, vipUntil }) => {
       if (isGuest) {
+        window.gaicaniAuthIsGuest = true;
         // Guests have no friends/pending requests to populate — just
         // remember the assigned name so it's reused on the next page.
         if (username) { try { sessionStorage.setItem("gaicani_guest_username", username); } catch (_) {} }
+        window.GaicaniAds?.setGuestVip(isPro, vipUntil);
         return;
       }
+      window.gaicaniAuthIsGuest = false;
       const token = authUser?.token || storedAuthToken;
       if (!token || !username) return;
       authUser = { username, token, friends: friends || [], pendingRequests: pendingRequests || [],
@@ -382,8 +386,9 @@
       }
     });
 
-    s.on("auth:proStatusChanged", ({ isPro }) => {
-      window.GaicaniAds?.setVip(isPro);
+    s.on("auth:proStatusChanged", ({ isPro, vipUntil }) => {
+      if (window.gaicaniAuthIsGuest) window.GaicaniAds?.setGuestVip(isPro, vipUntil);
+      else window.GaicaniAds?.setVip(isPro);
       if (authUser) {
         authUser.isPro = !!isPro;
         window.gaicaniAuthUser = authUser;

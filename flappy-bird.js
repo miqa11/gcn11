@@ -385,9 +385,9 @@
     showOverlay(elStartOverlay);
   }
 
-  function updateVip(isPro) {
+  function updateVip(isPro, vipUntil = 0, isGuest = authenticatedAsGuest) {
     isVip = !!isPro;
-    window.GaicaniAds?.setVip(isVip);
+    if (isGuest) window.GaicaniAds?.setGuestVip(isVip, vipUntil); else window.GaicaniAds?.setVip(isVip);
     if (isVip && state === STATE.ENTRY) prepareRound();
     if (!isVip && state === STATE.READY && !adOpenedForRound) showEntry();
   }
@@ -424,6 +424,7 @@
 
   let socket = null;
   let authenticated = false;
+  let authenticatedAsGuest = false;
 
   function requestSession() {
     const connection = socket.id;
@@ -472,8 +473,8 @@
     } catch (_) { /* leaderboard is non-critical — game still works without it */ }
   }
 
-  // Registered accounts only. The server also checks each game session.
-  function showRegisterGate() {
+  // Show the recovery route only when the temporary guest session cannot start.
+  function showGuestSessionError() {
     if (socket) { try { socket.disconnect(); } catch (_) {} }
     elApp.classList.remove("visible");
     elLoading.style.display = "none";
@@ -483,30 +484,36 @@
   async function init() {
     const { token, username } = loadAuth();
 
-    // No account on this device → straight to the gate. No point opening a
-    // connection as a guest just to be turned away.
-    if (!token) { showRegisterGate(); return; }
+    // Guests use the same temporary wallet as the rest of guest mode.
+    
+
 
     socket = io();
     if (typeof attachTempBanGuard === "function") attachTempBanGuard(socket);
     socket.on("connect", () => {
-      socket.emit("auth:token", { token });
+      if (token) {
+        socket.emit("auth:token", { token });
+      } else {
+        let preferredUsername = null;
+        try { preferredUsername = sessionStorage.getItem("gaicani_guest_username"); } catch (_) {}
+        socket.emit("auth:guest", { preferredUsername });
+      }
     });
 
     socket.on("disconnect", () => { authenticated = false; });
-    socket.on("flappy:registerRequired", showRegisterGate);
-    socket.on("auth:proStatusChanged", ({ isPro }) => updateVip(isPro));
+    socket.on("flappy:registerRequired", showGuestSessionError);
+    socket.on("auth:proStatusChanged", ({ isPro, vipUntil }) => updateVip(isPro, vipUntil, authenticatedAsGuest));
 
-    socket.on("auth:authenticated", ({ username: authedName, isGuest, isPro } = {}) => {
-      // A real token never authenticates as a guest, but if it somehow did,
-      // guests don't get to play — show the gate rather than the game.
-      if (isGuest) { showRegisterGate(); return; }
+    socket.on("auth:authenticated", ({ username: authedName, isGuest, isPro, vipUntil } = {}) => {
+      // Both registered users and temporary guests can play this game.
+      
+      authenticatedAsGuest = !!isGuest;
 
-      elTopUsername.textContent = `🔐 ${authedName || username}`;
+      elTopUsername.textContent = `${isGuest ? "👤" : "🔐"} ${authedName || username || "სტუმარი"}`;
       elLoading.style.display = "none";
       elApp.classList.add("visible");
       authenticated = true;
-      updateVip(isPro);
+      updateVip(isPro, vipUntil, authenticatedAsGuest);
       loadLeaderboardInitial();
     });
 
@@ -516,9 +523,9 @@
       elGuestGate.classList.add("visible");
     });
 
-    socket.on("flappy:scoreResult", ({ accepted, personalBest, isNewBest, coinsGranted, coinsPending, vipGranted, isPro } = {}) => {
+    socket.on("flappy:scoreResult", ({ accepted, personalBest, isNewBest, coinsGranted, coinsPending, vipGranted, isPro, vipUntil } = {}) => {
       if (!accepted) return; // rejected by anti-cheat — leaderboard/best simply won't move
-      updateVip(isPro);
+      updateVip(isPro, vipUntil, authenticatedAsGuest);
       if (vipGranted) showToast("👑 მიიღე VIP სტატუსი 12 საათით!", 5000);
       // 🪙 Past 30 → 10,000 coins (once a day) — the same coins as poker,
       // blackjack and the shop.
