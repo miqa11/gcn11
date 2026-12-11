@@ -604,14 +604,11 @@ body:not(.rc-theme-light):not(.rc-theme-pink):not(.rc-theme-ocean):not(.rc-theme
         </dialog>
 
         <div id="guestIdentityFields" class="guest-identity-fields">
-        <div id="guestNameNotice" class="guest-name-notice">
-          👤 აირჩიე დროებითი სახელი ან დაიწყე შემთხვევითი სახელით
-        </div>
-        <textarea id="nameInput" placeholder="შეიყვანე დროებითი სახელი..." autocomplete="off" autocorrect="off" autocapitalize="sentences" spellcheck="false" inputmode="text" enterkeyhint="go" rows="1" maxlength="20"></textarea>
-        <button type="button" id="guestRandomNameBtn" class="auth-submit-btn">🎲 შემთხვევითი სახელით დაწყება</button>
         <div class="avatar-picker-label">🖼️ აირჩიე დროებითი პროფილის ფოტო</div>
         <div id="guest-avatar-grid" class="avatar-picker-grid guest-avatar-grid"></div>
         <button type="button" id="guestAvatarMoreBtn" class="guest-avatar-more" aria-expanded="false">მეტი ფოტო</button>
+        <div id="guestNameNotice" class="guest-name-notice">👤 შეიყვანე დროებითი სახელი</div>
+        <textarea id="nameInput" placeholder="შეიყვანე დროებითი სახელი..." autocomplete="off" autocorrect="off" autocapitalize="sentences" spellcheck="false" inputmode="text" enterkeyhint="go" rows="1" maxlength="20"></textarea>
         <div id="nameError" class="name-error"></div>
         <p class="safety-age-confirm">
           საუბრის დაწყებით ადასტურებთ რომ ხართ <strong>18+</strong> და ეთანხმებით
@@ -620,6 +617,8 @@ body:not(.rc-theme-light):not(.rc-theme-pink):not(.rc-theme-ocean):not(.rc-theme
           <a href="/privacy.html" target="_blank" class="safety-link">Privacy Policy</a>-ს.
         </p>
         <button id="saveNameBtn">საუბრის დაწყება</button>
+        <div class="guest-name-or" aria-hidden="true">ან</div>
+        <button type="button" id="guestRandomNameBtn" class="auth-submit-btn guest-random-name-submit">🎲 შემთხვევითი სახელით დაწყება</button>
         </div><!-- /guestIdentityFields -->
       </div><!-- /auth-section-guest -->
 

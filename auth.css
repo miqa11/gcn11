@@ -163,6 +163,25 @@
   cursor: pointer;
 }
 .guest-avatar-more:hover { background: rgba(255,255,255,.12); color: #fff; }
+.guest-name-or {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 4px 0 10px;
+  color: #e7d9ff;
+  font-size: 1.25em;
+  font-weight: 900;
+  text-align: center;
+}
+.guest-name-or::before,
+.guest-name-or::after {
+  flex: 1;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(198,171,255,.52));
+  content: "";
+}
+.guest-name-or::after { transform: scaleX(-1); }
+.guest-random-name-submit { margin: 0 0 8px; }
 .dash-change-avatar-btn {
   margin-top: 6px;
   padding: 4px 10px;
