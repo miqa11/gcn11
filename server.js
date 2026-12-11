@@ -3549,7 +3549,9 @@ io.on("connection", (socket) => {
       socket.emit("nameTaken");
       return;
     }
-    trimmed = socket._regUser?.username || authenticateGuest(socket);
+    if (!socket._regUser) authenticateGuest(socket);
+    if (!socket._regUser) return;
+    if (!socket._regUser.isGuest) trimmed = socket._regUser.username;
     if (!trimmed) return;
     const isRealAccount = !socket._regUser.isGuest;
 
@@ -11285,6 +11287,18 @@ io.on("connection", (socket) => {
     if (socket._regUser) return;
     authenticateGuest(socket);
     evictGhostOf(socket);
+  });
+
+  socket.on("auth:guest:profile", ({ avatar } = {}) => {
+    if (!socket._regUser?.isGuest) return;
+    const user = registeredUsers.get(socket._regUser.usernameLower);
+    if (!user || typeof avatar !== "string" || !AVAILABLE_AVATARS.includes(avatar) || STREAK_AVATARS[avatar] || SHOP_AVATARS[avatar]) {
+      socket.emit("auth:guest:profileResult", { success: false });
+      return;
+    }
+    user.avatar = avatar;
+    socket.emit("auth:guest:profileResult", { success: true, avatar });
+    announceOnlineChanged();
   });
 
   // ── auth:guest:rename — DISABLED. Guests can no longer choose a name at

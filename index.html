@@ -580,17 +580,16 @@ body:not(.rc-theme-light):not(.rc-theme-pink):not(.rc-theme-ocean):not(.rc-theme
           </div>
         </div>
 
-        <!-- Guests can't choose a name — the server assigns "სტუმარი####", and
-             registered users always appear under their account name. The box
-             stays in the DOM (hidden) because the automatic login fills it in. -->
         <div id="guestNameNotice" class="guest-name-notice">
-          👤 სტუმრად შეხვალ ავტომატური სახელით — <strong>სტუმარი####</strong><br>
-          <span class="guest-name-notice-sub">საკუთარი სახელისთვის დარეგისტრირდი</span>
+          👤 აირჩიე დროებითი სახელი ან დააჭირე შემთხვევით არჩევას
         </div>
-        <textarea id="nameInput" placeholder="შეიყვანეთ სახელი..."
-                 autocomplete="off" autocorrect="off" autocapitalize="sentences"
-                 spellcheck="false" inputmode="text" enterkeyhint="go"
-                 rows="1" maxlength="20" style="display:none"></textarea>
+        <textarea id="nameInput" placeholder="შეიყვანე დროებითი სახელი..." autocomplete="off" autocorrect="off" autocapitalize="sentences" spellcheck="false" inputmode="text" enterkeyhint="go" rows="1" maxlength="20"></textarea>
+        <button type="button" id="guestRandomNameBtn" class="auth-submit-btn">🎲 შემთხვევითი სახელი</button>
+        <div class="guest-avatar-choice"><label for="guestAvatarSelect">🖼️ დროებითი სურათი</label><select id="guestAvatarSelect" class="auth-input">
+          <option value="avatar1.jpg">🙂</option><option value="avatar2.jpg">😎</option><option value="avatar3.jpg">🐱</option><option value="avatar4.jpg">🐼</option>
+          <option value="avatar5.jpg">🦊</option><option value="avatar6.jpg">🐸</option><option value="avatar7.jpg">🐻</option><option value="avatar8.jpg">🐰</option>
+          <option value="avatar9.jpg">🐯</option><option value="avatar10.jpg">🐨</option><option value="avatar11.jpg">🐵</option><option value="avatar12.jpg">🦁</option>
+        </select></div>
         <div id="nameError" class="name-error"></div>
         <p class="safety-age-confirm">
           საუბრის დაწყებით ადასტურებთ რომ ხართ <strong>18+</strong> და ეთანხმებით

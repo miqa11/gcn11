@@ -1407,13 +1407,7 @@ function saveName(takeover = false) {
     name = window.gaicaniAuthUser.username;
     nameInput.value = name;
   } else {
-    // Guests can't choose a name. Send the one this tab was already given,
-    // so it stays the same across pages; otherwise a placeholder. Either way
-    // the SERVER assigns the real "სტუმარი####" — this is only the request,
-    // and the name actually shown comes back in nameAccepted.
-    let stored = null;
-    try { stored = sessionStorage.getItem("gaicani_guest_username"); } catch (_) {}
-    name = (stored && /^სტუმარი\d{4}$/.test(stored)) ? stored : "სტუმარი";
+    name = nameInput.value.trim();
   }
   if (!name)            { showNameError("შეიყვანეთ სახელი ..."); return; }
   if (name.length < 2)  { showNameError("სახელი უნდა შედგებოდეს მინიმუმ ორი სიმბოლოსგან!"); return; }
@@ -1467,6 +1461,7 @@ function _doSetName(name) {
     showChatStartError("სერვერი არ პასუხობს. სცადეთ ხელახლა.");
   }, 8000);
 
+  if (!window.gaicaniAuthUser) socket.emit("auth:guest:profile", { avatar: document.getElementById("guestAvatarSelect")?.value || "avatar1.jpg" });
   socket.emit("setName", {
     name,
     token:     _challengeToken,
@@ -1529,10 +1524,12 @@ socket.on("connect", () => {
       .then(d => {
         _challengeToken = d.token;
         _challengePow   = (d.nonce * 31 + d.nonce % 97);
-        socket.emit("setName", { name: userName, token: _challengeToken, powAnswer: _challengePow, resumeChat: partnerConnected });
+        if (!window.gaicaniAuthUser) socket.emit("auth:guest:profile", { avatar: document.getElementById("guestAvatarSelect")?.value || "avatar1.jpg" });
+  socket.emit("setName", { name: userName, token: _challengeToken, powAnswer: _challengePow, resumeChat: partnerConnected });
       })
       .catch(() => {
-        socket.emit("setName", { name: userName, token: "", powAnswer: 0, resumeChat: partnerConnected });
+        if (!window.gaicaniAuthUser) socket.emit("auth:guest:profile", { avatar: document.getElementById("guestAvatarSelect")?.value || "avatar1.jpg" });
+  socket.emit("setName", { name: userName, token: "", powAnswer: 0, resumeChat: partnerConnected });
       });
   }
 });
@@ -1638,7 +1635,8 @@ socket.on("nameTaken", () => {
           .then(d => {
             _challengeToken = d.token;
             _challengePow   = (d.nonce * 31 + d.nonce % 97);
-            socket.emit("setName", { name: originalName, token: _challengeToken, powAnswer: _challengePow, resumeChat: partnerConnected });
+            if (!window.gaicaniAuthUser) socket.emit("auth:guest:profile", { avatar: document.getElementById("guestAvatarSelect")?.value || "avatar1.jpg" });
+  socket.emit("setName", { name: originalName, token: _challengeToken, powAnswer: _challengePow, resumeChat: partnerConnected });
           })
           .catch(() => {
             // Network error — give up silently, user is still logged in with old name
@@ -2192,6 +2190,7 @@ messageInput.addEventListener("input", () => {
 
 
 saveNameBtn.addEventListener("click", saveName);
+document.getElementById("guestRandomNameBtn")?.addEventListener("click", () => { nameInput.value = `მეგობარი${Math.floor(1000 + Math.random() * 9000)}`; nameInput.focus(); });
 nameInput.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); saveName(); } });
 
 // ── Swipe-right gesture → Next (mobile) ──────────────────────────────────────
