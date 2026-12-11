@@ -39,8 +39,16 @@
   }
   function finishSpin(result) {
     const won = !!(result && (result.won || result.sessionAdFree));
-    const extraDegrees = won ? 0 : (1 + Math.floor(Math.random() * 4)) * 72;
-    const target = currentRotation + 5 * 360 + extraDegrees;
+    // Each of the five slices is 72°. Choose the final slice relative to the
+    // wheel's accumulated rotation; otherwise a second spin can visually land
+    // on the previous slice even though the server returned a different result.
+    const winningOffset = 0;
+    const losingOffset = (1 + Math.floor(Math.random() * 4)) * 72;
+    const desiredOffset = won ? winningOffset : losingOffset;
+    const baseRotation = currentRotation + 5 * 360;
+    const currentOffset = ((baseRotation % 360) + 360) % 360;
+    const extraDegrees = (desiredOffset - currentOffset + 360) % 360;
+    const target = baseRotation + extraDegrees;
     currentRotation = target;
     disk.style.transform = `rotate(${target}deg)`;
     const reducedMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
