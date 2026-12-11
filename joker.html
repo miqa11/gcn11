@@ -711,7 +711,7 @@
       setAvatar(avatar, u.avatar, u.username);
       const name = document.createElement("div");
       name.className = "jk-pick-name";
-      name.textContent = u.username + (u.isGuest ? " (სტუმარი)" : "");
+      name.textContent = u.username || "მოთამაშე";
       const check = document.createElement("div");
       check.className = "jk-pick-check";
       check.textContent = "✓";

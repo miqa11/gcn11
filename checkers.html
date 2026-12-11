@@ -613,7 +613,7 @@
       setAvatar(avatar, u.avatar, u.username);
       const name = document.createElement("div");
       name.className = "dm-pick-name";
-      name.textContent = u.username + (u.isGuest ? " (სტუმარი)" : "");
+      name.textContent = u.username || "მოთამაშე";
       const check = document.createElement("div");
       check.className = "dm-pick-check";
       check.textContent = "✓";

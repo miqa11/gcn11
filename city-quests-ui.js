@@ -5,6 +5,7 @@
  const node=(tag,cls,text)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(text!==undefined)e.textContent=text;return e;};
  const button=(text,run,cls='')=>{const b=node('button',cls,text);b.type='button';b.onclick=run;return b;};
  const amount=n=>new Intl.NumberFormat('ka-GE').format(n);
+ const guestDisplayName=()=>{try{return sessionStorage.getItem('gaicani_guest_username')||'დროებითი მოთამაშე';}catch(_){return 'დროებითი მოთამაშე';}};
  const launcher=button('📜 მისიები',open);launcher.setAttribute('aria-controls','cityQuestBoard');launcher.setAttribute('aria-expanded','false');
  document.getElementById('cityQuickActions').append(launcher);
  const overlay=node('section','city-quests-overlay');overlay.id='cityQuestBoard';overlay.hidden=true;
@@ -37,7 +38,7 @@
   if(!socket.connected)panel.append(node('p','city-quests-note','კავშირი გაწყდა. გასაგრძელებლად ხელახლა დაუკავშირდი ქალაქს.'));
   if(!snapshot){panel.append(node('p','','დავალებები იტვირთება…'));return;}
   if(!snapshot.registered){const note=node('p','city-quests-note','მონეტების მისაღებად დარეგისტრირდი და შედი ანგარიშში. '),link=node('a','','შესვლა / რეგისტრაცია');link.href='/';note.append(link);panel.append(note);}
-  const summary=node('div','city-quests-summary');summary.append(node('strong','','მიღებულია '+amount(snapshot.claimedReward)+' / '+amount(snapshot.totalReward)),node('span','',snapshot.registered?'ბალანსი: '+amount(snapshot.coins)+' მონეტა':'სტუმარი'));panel.append(summary);
+  const summary=node('div','city-quests-summary');summary.append(node('strong','','მიღებულია '+amount(snapshot.claimedReward)+' / '+amount(snapshot.totalReward)),node('span','',snapshot.registered?'ბალანსი: '+amount(snapshot.coins)+' მონეტა':'👤 '+guestDisplayName()));panel.append(summary);
   const grid=node('div','city-quests-grid');
   for(const q of snapshot.quests){
    const card=node('article','city-quest-card'+(q.claimed?' is-claimed':''));card.dataset.questId=q.id;

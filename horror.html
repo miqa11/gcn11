@@ -237,7 +237,7 @@
       if(u.avatar){ const im=document.createElement("img"); im.src="/"+u.avatar; im.alt=u.username; av.appendChild(im); }
       else av.textContent=(u.username||"?").charAt(0).toUpperCase();
       const nm=document.createElement("div"); nm.className="pick-name"; nm.textContent=u.username;
-      const tg=document.createElement("div"); tg.className="pick-tag"; tg.textContent=u.isGuest?"სტუმარი":"";
+      const tg=document.createElement("div"); tg.className="pick-tag"; tg.textContent="";
       const ck=document.createElement("div"); ck.className="pick-check"; ck.textContent=picked.has(lc)?"✓":"";
       row.appendChild(av); row.appendChild(nm); row.appendChild(tg); row.appendChild(ck);
       row.addEventListener("click",()=>{ picked.has(lc)?picked.delete(lc):picked.add(lc); renderPickList(); });
