@@ -58,7 +58,7 @@
    });hand.append(el);}
  }
  function cardsLane(name,cards,source){const lane=node("div","bu-trick-lane"),row=node("div","bu-table-cards");row.append(...cards.map(c=>source?tableCard(card(c),c,null,source):card(c)));lane.append(node("div","bu-trick-label",name),row);return lane;}
- function who(seat){return seat===room.mySeat?"შენ":room.players[seat]?.username||"მეტოქე";}
+ function who(seat){return room.players[seat]?.username||(seat===room.mySeat?"შენ":"მეტოქე");}
  function scorePlayer(player,points){
   const entry=node("div","bu-score-player"),name=node("span","bu-score-name",player.username);
   name.title=player.username;

@@ -199,6 +199,8 @@
     }
     .btn-start-chat:hover { filter: brightness(1.06); }
     .btn-start-chat:active { transform: scale(0.985); box-shadow: 0 4px 14px rgba(88,101,242,0.32); }
+    .games-chat-return { flex-direction: column; gap: 3px; margin-top: 10px; }
+    .games-chat-return small { font-size: .78em; font-weight: 600; opacity: .86; }
 
     /* ── Nav row: Rooms & Forum, side by side, distinct from the game grid ── */
     .nav-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 22px; }
@@ -1800,6 +1802,11 @@ html.guest-games-only .view-head[data-view="games"] [data-view-back], html.guest
       <div class="games-heading-label">🎮 თამაშები</div>
     </div>
 
+    <a href="/" class="btn-start-chat games-chat-return" data-view="games" aria-label="შემთხვევით ჩატში დაბრუნება">
+      <span>🔎 შემთხვევით ჩატში დაბრუნება</span>
+      <small id="gamesChatIdentity"></small>
+    </a>
+
     <p class="live-empty" id="guestGamesCoins" data-view="games" hidden>🪙 დროებითი მონეტები · <strong id="guestGamesCoinCount">—</strong></p>
     <div class="game-grid" data-view="games">
       <a id="cityGameTile" class="game-tile game-tile--imposter" role="link" aria-disabled="true">
@@ -2808,6 +2815,8 @@ function profileChipsHTML(p) {
       });
 
       socket.on("auth:authenticated", ({ username, friends, pendingRequests, avatar, bio, streaks, isGuest, guestToken, coins, isPro, vipUntil, appearOffline, blockedUsers: serverBlockedUsers }) => {
+        const gamesChatIdentity = document.getElementById("gamesChatIdentity");
+        if (gamesChatIdentity) gamesChatIdentity.textContent = username ? `👤 ${username}` : "";
         document.getElementById("dashboardLogo").href = isGuest ? "/?welcome=1" : "/dashboard.html";
         applyPrivacyState({ appearOffline });
         if (isGuest) {

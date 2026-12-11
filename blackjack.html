@@ -693,7 +693,7 @@
       setAvatar(avatar, p.avatar, p.username);
       const name = document.createElement("div");
       name.className = "bj-seat-name";
-      name.textContent = isMe ? "შენ" : p.username;
+      name.textContent = p.username || (isMe ? "შენ" : "მოთამაშე");
       const stack = document.createElement("div");
       stack.className = "bj-seat-stack";
       stack.textContent = "🪙" + p.stack;
