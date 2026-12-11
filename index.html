@@ -585,11 +585,8 @@ body:not(.rc-theme-light):not(.rc-theme-pink):not(.rc-theme-ocean):not(.rc-theme
         </div>
         <textarea id="nameInput" placeholder="შეიყვანე დროებითი სახელი..." autocomplete="off" autocorrect="off" autocapitalize="sentences" spellcheck="false" inputmode="text" enterkeyhint="go" rows="1" maxlength="20"></textarea>
         <button type="button" id="guestRandomNameBtn" class="auth-submit-btn">🎲 შემთხვევითი სახელი</button>
-        <div class="guest-avatar-choice"><label for="guestAvatarSelect">🖼️ დროებითი სურათი</label><select id="guestAvatarSelect" class="auth-input">
-          <option value="avatar1.jpg">🙂</option><option value="avatar2.jpg">😎</option><option value="avatar3.jpg">🐱</option><option value="avatar4.jpg">🐼</option>
-          <option value="avatar5.jpg">🦊</option><option value="avatar6.jpg">🐸</option><option value="avatar7.jpg">🐻</option><option value="avatar8.jpg">🐰</option>
-          <option value="avatar9.jpg">🐯</option><option value="avatar10.jpg">🐨</option><option value="avatar11.jpg">🐵</option><option value="avatar12.jpg">🦁</option>
-        </select></div>
+        <div class="avatar-picker-label">🖼️ აირჩიე დროებითი პროფილის ფოტო</div>
+        <div id="guest-avatar-grid" class="avatar-picker-grid"></div>
         <div id="nameError" class="name-error"></div>
         <p class="safety-age-confirm">
           საუბრის დაწყებით ადასტურებთ რომ ხართ <strong>18+</strong> და ეთანხმებით
