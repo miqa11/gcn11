@@ -353,6 +353,9 @@
       } else {
         let preferredUsername = null;
         try { preferredUsername = sessionStorage.getItem("gaicani_guest_username"); } catch (_) {}
+        // On the random-chat welcome page, wait until the visitor chooses a
+        // name. The nameAccepted flow creates the temporary game identity.
+        if ((location.pathname === "/" || location.pathname === "/index.html") && (!preferredUsername || /^სტუმარი\d{4}$/i.test(preferredUsername))) return;
         s.emit("auth:guest", { preferredUsername });
       }
     }

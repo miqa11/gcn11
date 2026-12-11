@@ -1388,6 +1388,7 @@ document.addEventListener("click", (e) => {
 // ── Name modal ────────────────────────────────────────────────────────────────
 let _saveNameTimeout = null; // tracks the freeze-recovery timer
 let nameTakeoverRequested = false;
+let continueToGamesOnAccepted = new URLSearchParams(window.location.search).get("continue") === "games";
 
 function _resetSaveBtn() {
   clearTimeout(_saveNameTimeout);
@@ -1461,7 +1462,6 @@ function _doSetName(name) {
     showChatStartError("სერვერი არ პასუხობს. სცადეთ ხელახლა.");
   }, 8000);
 
-  if (!window.gaicaniAuthUser) socket.emit("auth:guest:profile", { avatar: window.gaicaniGuestSelectedAvatar || "avatar1.png" });
   socket.emit("setName", {
     name,
     token:     _challengeToken,
@@ -1470,6 +1470,7 @@ function _doSetName(name) {
     takeover: nameTakeoverRequested,
     resumeChat: isReconnecting && partnerConnected,
   });
+  if (!window.gaicaniAuthUser) socket.emit("auth:guest:profile", { avatar: window.gaicaniGuestSelectedAvatar || "avatar1.png" });
 }
 
 function showChatEntryNotice(text, label, action) {
@@ -1570,8 +1571,14 @@ socket.on("nameAccepted", (acceptedName) => {
   // on page reload. User must always press the button themselves.
   // sessionStorage is different: it's how a guest's chosen name carries
   // over if they later open the dashboard or a game (same tab session),
-  // so they show up there as themselves instead of a random "სტუმარი####".
+  // so they show up there with the same chosen name.
   try { sessionStorage.setItem("gaicani_guest_username", acceptedName); } catch (_) {}
+
+  if (continueToGamesOnAccepted) {
+    continueToGamesOnAccepted = false;
+    window.location.replace("/dashboard.html#games");
+    return;
+  }
 
   // Show the username in the top bar
   const displayEl = document.getElementById("userNameDisplay");
@@ -2189,7 +2196,10 @@ messageInput.addEventListener("input", () => {
 });
 
 
-saveNameBtn.addEventListener("click", saveName);
+saveNameBtn.addEventListener("click", () => {
+  continueToGamesOnAccepted = false;
+  saveName();
+});
 document.getElementById("guestRandomNameBtn")?.addEventListener("click", () => { nameInput.value = `მეგობარი${Math.floor(1000 + Math.random() * 9000)}`; nameInput.focus(); });
 window.gaicaniGuestSelectedAvatar = "avatar1.png";
 const guestAvatarGrid = document.getElementById("guest-avatar-grid");
@@ -2294,11 +2304,38 @@ document.addEventListener("DOMContentLoaded", () => {
   // they still press "ძებნა" themselves for that part.
   try { sessionStorage.removeItem("gaicani_username"); } catch (_) {}
 
+  document.querySelector(".auth-games-link")?.addEventListener("click", (event) => {
+    let token = null;
+    try { token = localStorage.getItem("gaicani_auth_token"); } catch (_) {}
+    if (token) return;
+    event.preventDefault();
+    continueToGamesOnAccepted = true;
+    let savedName = null;
+    try { savedName = sessionStorage.getItem("gaicani_guest_username"); } catch (_) {}
+    if (!nameInput.value.trim() && savedName && !/^სტუმარი\d{4}$/i.test(savedName)) nameInput.value = savedName;
+    if (nameInput.value.trim()) saveName();
+    else {
+      nameModal.style.display = "flex";
+      showNameError("ჯერ აირჩიე დროებითი სახელი ან დააჭირე „შემთხვევითი სახელი“-ს, შემდეგ გახსენი თამაშები.");
+      nameInput.focus();
+    }
+  });
+  document.getElementById("saveNameForGames")?.addEventListener("click", () => {
+    continueToGamesOnAccepted = true;
+    saveName();
+  });
+
   // Registered accounts are submitted after the socket confirms authentication.
   const _hasToken = (() => { try { return !!localStorage.getItem("gaicani_auth_token"); } catch(_){return false;} })();
   if (!_hasToken) {
     let _existingGuestName = null;
-    try { _existingGuestName = sessionStorage.getItem("gaicani_guest_username"); } catch (_) {}
+    try {
+      _existingGuestName = sessionStorage.getItem("gaicani_guest_username");
+      if (_existingGuestName && /^სტუმარი\d{4}$/i.test(_existingGuestName)) {
+        sessionStorage.removeItem("gaicani_guest_username");
+        _existingGuestName = null;
+      }
+    } catch (_) {}
 
     const welcomeRequested = new URLSearchParams(window.location.search).get("welcome") === "1";
     if (_existingGuestName && !welcomeRequested) {

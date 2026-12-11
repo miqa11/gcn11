@@ -2552,8 +2552,8 @@ html.guest-games-only .view-head[data-view="games"] [data-view-back], html.guest
       const editProfileBtn = document.getElementById("editProfileBtn");
       if (editProfileBtn) editProfileBtn.style.display = "none";
       const changeGuestNameBtn = document.getElementById("changeGuestNameBtn");
-      // Guests can no longer choose a name (server rejects auth:guest:rename),
-      // so the button stays hidden rather than offering a control that always fails.
+      // Guests choose their temporary name on the entry screen; name changes
+      // after starting a session remain disabled.
       if (changeGuestNameBtn) changeGuestNameBtn.style.display = "none";
       const banner = document.getElementById("guestBanner");
       if (banner) banner.style.display = "";
@@ -4214,6 +4214,12 @@ function profileChipsHTML(p) {
       const mainPg  = document.getElementById("main-page");
 
       if (!token || !username) {
+        let guestName = null;
+        try { guestName = sessionStorage.getItem("gaicani_guest_username"); } catch (_) {}
+        if (!guestName || /^სტუმარი\d{4}$/i.test(guestName)) {
+          window.location.replace("/?continue=games");
+          return;
+        }
         // No account on this device — connect as a temporary guest instead
         // of blocking the page. Same interface, limited to browsing +
         // playing; setupSocket's auth:authenticated handler finishes the
