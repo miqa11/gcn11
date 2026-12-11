@@ -19,8 +19,8 @@ const YEAR = "public, max-age=31536000, immutable";
 const ASSET_RE = /(\s(?:src|srcset|href)=["'])(\/?)([A-Za-z0-9_./-]+\.(?:js|css|png|jpe?g|svg|webp|gif|ico))(?:\?v=[A-Za-z0-9_.-]+)?(#[A-Za-z0-9_.:-]+)?(["'])/g;
 const SOCKET_IO_RE = /(["'])\/socket\.io\/socket\.io(?:\.min)?\.js\1/g;
 const PAGE_TTL_MS = 30_000; // re-read a page (and its files' fingerprints) at most this often
-const GUEST_GAME_PAGES = new Set([
-  "/dashboard.html", "/draw-guess.html", "/poker.html", "/chess.html", "/checkers.html",
+const GUEST_ACCESS_PAGES = new Set([
+  "/index.html", "/dashboard.html", "/draw-guess.html", "/poker.html", "/chess.html", "/checkers.html",
   "/joker.html", "/imposter.html", "/blackjack.html", "/bura.html", "/nardi.html",
   "/local-party.html", "/horror.html", "/flappy-bird.html", "/city.html",
 ]);
@@ -93,11 +93,12 @@ function mountAssets(app, { root, monetag = false, guestGamesOnly = false }) {
     if (req.method !== "GET" && req.method !== "HEAD") return next();
     let p;
     try { p = decodeURIComponent(req.path); } catch { return next(); }
-    if (guestGamesOnly && (p === "/" || p === "/index.html")) {
+    if (guestGamesOnly && p === "/") {
       res.setHeader("Cache-Control", "no-store");
-      return res.redirect(302, "/dashboard.html#games");
+      const query = req.originalUrl.slice(req.path.length);
+      return res.redirect(302, "/index.html" + query);
     }
-    if (guestGamesOnly && p.endsWith(".html") && !GUEST_GAME_PAGES.has(p) && !LEGAL_PAGES.has(p)) {
+    if (guestGamesOnly && p.endsWith(".html") && !GUEST_ACCESS_PAGES.has(p) && !LEGAL_PAGES.has(p)) {
       res.setHeader("Cache-Control", "no-store");
       return res.redirect(302, "/dashboard.html#games");
     }
@@ -112,7 +113,7 @@ function mountAssets(app, { root, monetag = false, guestGamesOnly = false }) {
     if (!c || c.mtimeMs !== st.mtimeMs || Date.now() - c.at > PAGE_TTL_MS) {
       try {
         let html = rewrite(fs.readFileSync(abs, "utf8"));
-        if (guestGamesOnly && GUEST_GAME_PAGES.has(p)) html = html.replace(/<head(?:\s[^>]*)?>/i, head => head + "\n" + GUEST_MODE_SCRIPT);
+        if (guestGamesOnly && GUEST_ACCESS_PAGES.has(p)) html = html.replace(/<head(?:\s[^>]*)?>/i, head => head + "\n" + GUEST_MODE_SCRIPT);
         c = { mtimeMs: st.mtimeMs, at: Date.now(), html };
       }
       catch { return next(); }
