@@ -26,7 +26,6 @@ const GUEST_ACCESS_PAGES = new Set([
 ]);
 const LEGAL_PAGES = new Set(["/terms.html", "/privacy.html"]);
 const GUEST_MODE_SCRIPT = '<script>document.documentElement.classList.add("guest-games-only");try{localStorage.removeItem("gaicani_auth_token");localStorage.removeItem("gaicani_auth_user")}catch(_){}</script>';
-const AD_WHEEL_BOOT_SCRIPT = '<script>try{if(location.pathname==="/index.html"||location.pathname==="/"){window.gaicaniAdWheelPending=sessionStorage.getItem("gaicani_ad_wheel_won")!=="1";if(window.gaicaniAdWheelPending)sessionStorage.setItem("gaicani_ad_wheel_pending","1")}}catch(_){window.gaicaniAdWheelPending=true}</script>';
 
 const MONETAG_TAGS = [
   '<template id="gaicani-ad-tags">',
@@ -76,8 +75,7 @@ function mountAssets(app, { root, monetag = false, guestGamesOnly = false }) {
 
   function rewrite(html, pagePath) {
     if (monetag) {
-      const wheelBoot = pagePath === "/index.html" ? AD_WHEEL_BOOT_SCRIPT + "\n" : "";
-      html = html.replace(/<head(?:\s[^>]*)?>(?:\s*<meta\s[^>]*>)*/i, head => head + "\n" + wheelBoot + MONETAG_TAGS + "\n");
+      html = html.replace(/<head(?:\s[^>]*)?>(?:\s*<meta\s[^>]*>)*/i, head => head + "\n" + MONETAG_TAGS + "\n");
     }
     if (sioFile) html = html.replace(SOCKET_IO_RE, `$1/vendor/socket.io.min.js?v=${sioV}$1`);
     return html.replace(ASSET_RE, (m, pre, slash, rel, fragment, post) => {

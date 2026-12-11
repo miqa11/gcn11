@@ -284,22 +284,6 @@ function addDonationCard() {
   scheduleScroll();
 }
 
-function addFlappyVipChallenge() {
-  const card = document.createElement("div");
-  card.className = "flappy-vip-card";
-  card.innerHTML = `
-    <div class="flappy-vip-title">🚨🔥 გრანდიოზული VIP გამოწვევა! 🔥🚨</div>
-    <p>🐦 ითამაშე <strong>„მფრინავი ჩიტი“</strong>, დააგროვე <strong>30 ქულა ან მეტი</strong> და მოიგე <strong>VIP სტატუსი 12 საათით!</strong> 👑</p>
-    <ul class="flappy-vip-perks">
-      <li>🚫 ყველა რეკლამის სრული გათიშვა</li>
-      <li>💎 პროფილის ყველა სტილი და ავატარი უფასოდ</li>
-    </ul>
-    <p class="flappy-vip-call">🏆 გაბედე, მიაღწიე 30 ქულას და გახდი VIP! 🚀</p>
-    <a class="flappy-vip-play" href="/flappy-bird.html" target="_blank" rel="noopener">🐦 ითამაშე „მფრინავი ჩიტი“</a>`;
-  chat.appendChild(card);
-  scheduleScroll();
-}
-
 // ── System message with an inline image (used for the press-counter hint) ──
 function addSystemImageMessage(imgSrc, altText) {
   const el       = document.createElement("div");
@@ -1603,7 +1587,6 @@ socket.on("nameAccepted", (acceptedName) => {
     clearChat();
     // Do NOT auto-search — user must press the Search button manually
     addSystemMessage("🔎 ძებნის დასაწყებად დააჭირე ღილაკს");
-    addFlappyVipChallenge();
     addDonationCard();
   } else if (isReconnecting) {
     if (!partnerConnected) {
