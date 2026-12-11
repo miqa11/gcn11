@@ -1832,7 +1832,7 @@ socket.on("supportAI:skipOffer", () => {
   scheduleScroll();
 });
 
-function isVip() { const u = window.gaicaniAuthUser; return !!(u && u.isPro && !u.isGuest); }
+function isVip() { const u = window.gaicaniAuthUser; return !!(window.gaicaniGuestVip || (u && u.isPro && !u.isGuest)); }
 socket.on("auth:proStatusChanged", () => setTimeout(() => {
   if (partnerConnected) setPartnerNameDisplay(partnerName, partnerIsVip); // became VIP → no more gold
 }, 0));
