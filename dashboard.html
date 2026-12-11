@@ -1226,6 +1226,8 @@ body:not(.guest-mode) .user-avatar::after {
   font-size: 12px; background: #2b2454; box-shadow: 0 0 0 2px var(--gold), 0 4px 10px rgba(0,0,0,.4);
 }
 body.guest-mode .profile-actions, body.guest-mode .game-tile--flappy { display: none; }
+html.guest-games-only .page [data-view]:not([data-view~="games"]) { display: none !important; }
+html.guest-games-only .view-head[data-view="games"] [data-view-back], html.guest-games-only #logoutBtn { display: none !important; }
 /* ── Dashboard screens: home / 👤 profile / 🎮 games ─────────────────────── */
 .page[data-current="home"]    > [data-view]:not([data-view~="home"]),
 .page[data-current="profile"] > [data-view]:not([data-view~="profile"]),
@@ -2812,6 +2814,7 @@ function profileChipsHTML(p) {
           try { sessionStorage.setItem("gaicani_guest_username", username); } catch (_) {}
           authUser = { username, token: guestToken || null, friends: [], pendingRequests: [], avatar: avatar || AVAILABLE_AVATARS[0], bio: bio || "", isGuest: true };
           enterGuestMode();
+          window.GaicaniDashView?.("games");
           paintCoins(coins);
           if (typeof window._bindGuestRenameListener === "function") window._bindGuestRenameListener(socket);
         } else {
@@ -4565,6 +4568,11 @@ function profileChipsHTML(p) {
     window.scrollTo(0, view === "home" ? homeScroll : 0);
   }
   function fromUrl() {
+    if (document.documentElement.classList.contains("guest-games-only")) {
+      if (location.hash !== "#games") history.replaceState(null, "", location.pathname + location.search + "#games");
+      show("games");
+      return;
+    }
     const h = decodeURIComponent(location.hash.slice(1));
     if (VIEWS.includes(h)) { show(h); return; }
     show("home");
@@ -4572,6 +4580,7 @@ function profileChipsHTML(p) {
     if (target && target.offsetParent !== null) target.scrollIntoView({ block: "start" });
   }
   function go(view) {
+    if (document.documentElement.classList.contains("guest-games-only") && view !== "games") return;
     if (view === current) return;
     const base = location.pathname + location.search;
     if (view === "home") {

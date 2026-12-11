@@ -19,6 +19,13 @@ const YEAR = "public, max-age=31536000, immutable";
 const ASSET_RE = /(\s(?:src|srcset|href)=["'])(\/?)([A-Za-z0-9_./-]+\.(?:js|css|png|jpe?g|svg|webp|gif|ico))(?:\?v=[A-Za-z0-9_.-]+)?(#[A-Za-z0-9_.:-]+)?(["'])/g;
 const SOCKET_IO_RE = /(["'])\/socket\.io\/socket\.io(?:\.min)?\.js\1/g;
 const PAGE_TTL_MS = 30_000; // re-read a page (and its files' fingerprints) at most this often
+const GUEST_GAME_PAGES = new Set([
+  "/dashboard.html", "/draw-guess.html", "/poker.html", "/chess.html", "/checkers.html",
+  "/joker.html", "/imposter.html", "/blackjack.html", "/bura.html", "/nardi.html",
+  "/local-party.html", "/horror.html", "/flappy-bird.html", "/city.html",
+]);
+const LEGAL_PAGES = new Set(["/terms.html", "/privacy.html"]);
+const GUEST_MODE_SCRIPT = '<script>document.documentElement.classList.add("guest-games-only");try{localStorage.removeItem("gaicani_auth_token");localStorage.removeItem("gaicani_auth_user")}catch(_){}</script>';
 
 const MONETAG_TAGS = [
   '<template id="gaicani-ad-tags">',
@@ -29,7 +36,7 @@ const MONETAG_TAGS = [
   '<script src="/site-ads.js"></script>',
 ].join("\n");
 
-function mountAssets(app, { root, monetag = false }) {
+function mountAssets(app, { root, monetag = false, guestGamesOnly = false }) {
   root = path.resolve(root);
 
   // Fingerprint of a file's contents, recomputed only when it changes.
@@ -86,6 +93,14 @@ function mountAssets(app, { root, monetag = false }) {
     if (req.method !== "GET" && req.method !== "HEAD") return next();
     let p;
     try { p = decodeURIComponent(req.path); } catch { return next(); }
+    if (guestGamesOnly && (p === "/" || p === "/index.html")) {
+      res.setHeader("Cache-Control", "no-store");
+      return res.redirect(302, "/dashboard.html#games");
+    }
+    if (guestGamesOnly && p.endsWith(".html") && !GUEST_GAME_PAGES.has(p) && !LEGAL_PAGES.has(p)) {
+      res.setHeader("Cache-Control", "no-store");
+      return res.redirect(302, "/dashboard.html#games");
+    }
     if (p === "/") p = "/index.html";
     if (!p.endsWith(".html") || /(^|\/)\./.test(p)) return next(); // hidden paths: left to express.static (which refuses them)
     const abs = path.join(root, p);
@@ -95,7 +110,11 @@ function mountAssets(app, { root, monetag = false }) {
     if (!st.isFile()) return next();
     let c = pages.get(abs);
     if (!c || c.mtimeMs !== st.mtimeMs || Date.now() - c.at > PAGE_TTL_MS) {
-      try { c = { mtimeMs: st.mtimeMs, at: Date.now(), html: rewrite(fs.readFileSync(abs, "utf8")) }; }
+      try {
+        let html = rewrite(fs.readFileSync(abs, "utf8"));
+        if (guestGamesOnly && GUEST_GAME_PAGES.has(p)) html = html.replace(/<head(?:\s[^>]*)?>/i, head => head + "\n" + GUEST_MODE_SCRIPT);
+        c = { mtimeMs: st.mtimeMs, at: Date.now(), html };
+      }
       catch { return next(); }
       pages.set(abs, c);
     }
