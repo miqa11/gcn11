@@ -1,7 +1,7 @@
 (async function () {
   "use strict";
 
-  const adUrl = "https://uplcm.com/4/11150018";
+  const adUrl = "https://asiafilm.org/4/571e76e282a4fd87910b5d148c88fd3f";
   const guestVipStorageKey = "gaicani_guest_vip_until";
   function openAd() {
     let popup;
