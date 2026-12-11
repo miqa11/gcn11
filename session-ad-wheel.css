@@ -1,21 +1,39 @@
 .session-ad-wheel-offer {
+  position: relative;
   display: grid;
   width: 100%;
   gap: 4px;
   margin: 0 0 12px;
-  padding: 12px 14px;
-  border: 1px solid rgba(245, 207, 122, .52);
+  padding: 12px 48px 12px 14px;
+  border: 1px solid rgba(255, 218, 130, .72);
   border-radius: 14px;
-  background: linear-gradient(120deg, rgba(133, 69, 226, .28), rgba(245, 192, 78, .12));
-  color: #ffe7a8;
+  background: linear-gradient(120deg, rgba(133, 69, 226, .36), rgba(245, 192, 78, .2));
+  color: #fff0bd;
   font: inherit;
   text-align: left;
   cursor: pointer;
+  animation: session-wheel-pulse 2.4s ease-in-out infinite;
+}
+.session-ad-wheel-offer::after {
+  position: absolute;
+  top: 50%;
+  right: 14px;
+  color: #ffdf91;
+  content: "↗";
+  font-size: 1.3rem;
+  font-weight: 900;
+  transform: translateY(-50%);
 }
 .session-ad-wheel-offer[hidden] { display: none !important; }
 .session-ad-wheel-offer span { font-weight: 900; }
 .session-ad-wheel-offer small { color: #d6cce9; font-size: .8rem; line-height: 1.35; }
+.session-ad-wheel-offer:hover { border-color: #fff0bd; background: linear-gradient(120deg, rgba(145, 80, 242, .5), rgba(245, 192, 78, .3)); }
 .session-ad-wheel-offer:active { transform: scale(.99); }
+.session-ad-wheel-offer:focus-visible { outline: 3px solid #ffe19a; outline-offset: 3px; }
+@keyframes session-wheel-pulse {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(255, 207, 95, .12); }
+  50% { box-shadow: 0 0 0 4px rgba(255, 207, 95, .2), 0 0 24px rgba(151, 89, 255, .28); }
+}
 .session-ad-wheel {
   position: fixed;
   inset: 0;
@@ -151,6 +169,7 @@
   .session-ad-wheel-stage { width: min(42vw, 150px); }
 }
 @media (prefers-reduced-motion: reduce) {
+  .session-ad-wheel-offer { animation: none; }
   .session-ad-wheel-disk { transition-duration: .01ms; }
   .session-ad-wheel-actions button:active { transform: none; }
 }

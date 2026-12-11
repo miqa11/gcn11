@@ -11,7 +11,7 @@
   const status = document.getElementById("sessionAdWheelStatus");
   const spinButton = document.getElementById("sessionAdWheelSpin");
   const closeButton = document.getElementById("sessionAdWheelClose");
-  const doneKey = "gaicani_ad_wheel_done";
+  const wonKey = "gaicani_ad_wheel_won";
   let currentRotation = 0;
   let spinning = false;
   let settled = false;
@@ -31,11 +31,10 @@
   }
   function completeWithoutReward() {
     if (settled || spinning) return;
-    settled = true;
-    storageSet(doneKey, "1");
+    // Leaving the offer only releases this page's ad hold; it remains
+    // available to reopen until the session actually wins.
     clearPendingFlag();
     window.GaicaniAds?.resolveWheel(false);
-    offer.hidden = true;
     closeDialog();
   }
   function finishSpin(result) {
@@ -51,7 +50,7 @@
       closeButton.disabled = false;
       if (won) {
         settled = true;
-        storageSet(doneKey, "1");
+        storageSet(wonKey, "1");
         clearPendingFlag();
         status.textContent = "🎉 მოიგე! რეკლამები ამ სესიის განმავლობაში გამორთულია.";
         spinButton.hidden = true;
@@ -64,12 +63,12 @@
     }, reducedMotion ? 60 : 4900);
   }
 
-  const alreadyDone = storageGet(doneKey) === "1";
+  const alreadyWon = storageGet(wonKey) === "1";
   const pending = window.gaicaniAdWheelPending === true || storageGet("gaicani_ad_wheel_pending") === "1";
   fields.hidden = false;
   offer.hidden = true;
-  if (!pending || alreadyDone) {
-    if (!alreadyDone) window.GaicaniAds?.resolveWheel(false);
+  if (!pending || alreadyWon) {
+    if (!alreadyWon) window.GaicaniAds?.resolveWheel(false);
     return;
   }
   offer.hidden = false;
@@ -82,7 +81,7 @@
     if (!eligibility) return;
     if (eligibility.sessionAdFree) {
       settled = true;
-      storageSet(doneKey, "1");
+      storageSet(wonKey, "1");
       clearPendingFlag();
       offer.hidden = true;
       window.GaicaniAds?.resolveWheel(true);
@@ -90,7 +89,7 @@
     }
     if (!eligibility.adsAllowed) {
       settled = true;
-      storageSet(doneKey, "1");
+      storageSet(wonKey, "1");
       clearPendingFlag();
       offer.hidden = true;
       window.GaicaniAds?.resolveWheel(false);
