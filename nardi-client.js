@@ -34,7 +34,7 @@
   $("inviteSection").hidden=room.mySeat!==0;paintInviteList();
  }
  function send(action,data={}){if(!room||busy||!connected)return;busy=true;socket.emit("nardi:action",{roomId:room.roomId,version:room.version,action,...data});paintActions();}
- function who(seat){return seat===room.mySeat?"შენ":room.players[seat]?.username||"მეტოქე";}
+ function who(seat){return room.players[seat]?.username||(seat===room.mySeat?"შენ":"მეტოქე");}
  function mountBoard(){
   const g=room.game;if(boardSeat===g.mySeat&&$("board").children.length)return;boardSeat=g.mySeat;const board=$("board");board.replaceChildren();
   for(let display=0;display<24;display++){

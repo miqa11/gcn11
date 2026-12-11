@@ -941,7 +941,7 @@
       row.className = "jk-sb-row" + (p.seat === mySeat ? " me" : "") + (total === maxScore && maxScore > 0 ? " leader" : "");
       const name = document.createElement("div");
       name.className = "jk-sb-name";
-      name.textContent = (p.seat === mySeat ? "შენ" : p.username);
+      name.textContent = p.username || (p.seat === mySeat ? "შენ" : "მოთამაშე");
       const score = document.createElement("div");
       score.className = "jk-sb-score";
       score.textContent = total;
@@ -976,7 +976,7 @@
       const isMe = p.seat === mySeat;
       return `
         <div class="jk-sb-modal-row${isLeader ? " leader" : ""}${isMe ? " me" : ""}">
-          <div class="jk-sb-modal-name">${isMe ? "შენ" : esc(p.username)}</div>
+          <div class="jk-sb-modal-name">${esc(p.username || (isMe ? "შენ" : "მოთამაშე"))}</div>
           <div class="jk-sb-modal-score">${total}</div>
         </div>`;
     }).join("");
@@ -999,7 +999,7 @@
         const isMe = p.seat === mySeat;
         return `
           <div class="jk-sb-hand-row">
-            <div class="jk-sb-hand-name">${isMe ? "შენ" : esc(p.username)}</div>
+            <div class="jk-sb-hand-name">${esc(p.username || (isMe ? "შენ" : "მოთამაშე"))}</div>
             <div class="jk-sb-hand-bid">${formatBid(bid)}/${actual}${khishti}</div>
             <div class="jk-sb-hand-score ${scoreClass}">${score > 0 ? "+" : ""}${score}${bonusTag}</div>
           </div>`;
