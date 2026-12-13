@@ -5693,6 +5693,9 @@ function authenticateGuest(socket, preferredUsername = null) {
               guestSocket._regUser.username = clean;
             }
           }
+          const guestToken = guestTokenMap.get(socketId);
+          const tokenData = guestToken && authTokens.get(guestToken);
+          if (tokenData?.isGuest) tokenData.usernameLower = lc;
         }
         for (const wallet of guestWallets.values()) {
           if (wallet.lc === previousLc) wallet.lc = lc;
