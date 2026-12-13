@@ -20,6 +20,11 @@
   }
 
   waitForSocket(function (socket) {
+    // Private chat activities have a dedicated server namespace so they do
+    // not borrow or replace the random-chat partner socket. Keep random-chat
+    // game events unchanged and route this page through that private channel.
+    const privateActivityMode = location.pathname.toLowerCase().endsWith("/friend-chat.html");
+    const gameEvent = name => privateActivityMode ? `friendActivity:game:${name}` : `game:${name}`;
     // ────────────────────────────────────────────────────────────
     // Constants
     // ────────────────────────────────────────────────────────────
@@ -152,7 +157,7 @@
         const rematchType = currentGame.type;
         const rematchOpponent = currentGame.opponentId;
         closeGame(); // nulls currentGame — must read values first
-        socket.emit('game:rematch', { gameType: rematchType, toId: rematchOpponent });
+        socket.emit(gameEvent('rematch'), { gameType: rematchType, toId: rematchOpponent });
       });
     }
 
@@ -160,7 +165,7 @@
     function hideOverlay() { el('gameOverlay').style.display = 'none'; }
 
     function closeGame() {
-      if(currentGame)socket.emit('game:leave');
+      if(currentGame)socket.emit(gameEvent('leave'));
       hideOverlay();
       currentGame = null;
       el('gameResult').style.display = 'none';
@@ -171,11 +176,11 @@
     // 4.  Request / Invite flow
     // ────────────────────────────────────────────────────────────
     function requestGame(gameType) {
-      socket.emit('game:request', { gameType });
+      socket.emit(gameEvent('request'), { gameType });
       appendSystemMessage(`⏳ თამაშის მოთხოვნა გაიგზავნა: ${GAME_NAMES[gameType]}...`);
     }
 
-    socket.on('game:invite', ({ gameType, fromId, isRematch }) => {
+    socket.on(gameEvent('invite'), ({ gameType, fromId, isRematch }) => {
       const prefix = isRematch ? '🔄 ხელახლა' : '🎮 მოთხოვნა';
       showInviteBar(gameType, fromId, prefix);
       // Pulse the game button to signal incoming request
@@ -207,14 +212,14 @@
         _inviteExpired = true;
         bar.remove();
         clearGameBtnPulse();
-        socket.emit('game:response', { accepted: true, gameType, toId: fromId });
+        socket.emit(gameEvent('response'), { accepted: true, gameType, toId: fromId });
       });
       el('gameDeclineBtn').addEventListener('click', () => {
         if (_inviteExpired) return;
         _inviteExpired = true;
         bar.remove();
         clearGameBtnPulse();
-        socket.emit('game:response', { accepted: false, gameType, toId: fromId });
+        socket.emit(gameEvent('response'), { accepted: false, gameType, toId: fromId });
       });
 
       setTimeout(() => {
@@ -223,7 +228,7 @@
           el('gameInviteBar').remove();
           clearGameBtnPulse();
           // Notify server so requester isn't left hanging
-          socket.emit('game:response', { accepted: false, gameType, toId: fromId });
+          socket.emit(gameEvent('response'), { accepted: false, gameType, toId: fromId });
         }
       }, 30000);
     }
@@ -233,14 +238,14 @@
       if (btn) btn.classList.remove('game-btn--pulse');
     }
 
-    socket.on('game:declined', () => {
+    socket.on(gameEvent('declined'), () => {
       appendSystemMessage('❌ თამაშის მოთხოვნა უარყოფილ იქნა.');
     });
 
     // ────────────────────────────────────────────────────────────
     // 5.  Game Start dispatcher
     // ────────────────────────────────────────────────────────────
-    socket.on('game:start', ({ gameId, gameType, role, opponentId, state }) => {
+    socket.on(gameEvent('start'), ({ gameId, gameType, role, opponentId, state }) => {
       currentGame = { gameId, type: gameType, role, opponentId };
 
       el('gameTitle').textContent = GAME_NAMES[gameType];
@@ -272,7 +277,7 @@
 
       qsa('.ttt-cell').forEach(cell => {
         cell.addEventListener('click', () => {
-          socket.emit('game:move', { index: parseInt(cell.dataset.index) });
+          socket.emit(gameEvent('move'), { index: parseInt(cell.dataset.index) });
         });
       });
     }
@@ -342,7 +347,7 @@
           });
           el('rpsStatus').textContent = `✅ შენ: ${RPS_EMOJI[choice]} ${RPS_LABELS[choice]}`;
           el('rpsOpponentStatus').textContent = '⏳ ელოდება მოწინააღმდეგეს...';
-          socket.emit('game:move', { choice });
+          socket.emit(gameEvent('move'), { choice });
         });
       });
     }
@@ -408,7 +413,7 @@
       function tryAnswer() {
         const val = input.value.trim();
         if (!val) return;
-        socket.emit('game:move', { answer: parseInt(val, 10) });
+        socket.emit(gameEvent('move'), { answer: parseInt(val, 10) });
         input.value = '';
         input.focus();
       }
@@ -453,14 +458,14 @@
     // ────────────────────────────────────────────────────────────
     // 9.  Unified socket update handler
     // ────────────────────────────────────────────────────────────
-    socket.on('game:update', data => {
+    socket.on(gameEvent('update'), data => {
       if (!currentGame) return;
       if (currentGame.type === 'ttt')  updateTTT(data);
       else if (currentGame.type === 'rps')  updateRPS(data);
       else if (currentGame.type === 'math') updateMath(data);
     });
 
-    socket.on('game:partnerLeft', () => {
+    socket.on(gameEvent('partnerLeft'), () => {
       appendSystemMessage('🎮 მოწინააღმდეგე გათიშა — თამაში გაუქმდა.');
       closeGame();
     });
@@ -511,6 +516,20 @@
       const bar = el('gameInviteBar');
       if (bar) bar.remove();
     });
+
+    if (privateActivityMode) {
+      socket.on('friendActivity:presence', ({ connected } = {}) => {
+        const available = connected === true;
+        setGameBtnEnabled(available);
+        const status = el('fcActivityStatus');
+        if (status) status.textContent = available
+          ? 'მეგობარი მზადაა თამაშისთვის'
+          : 'მეგობარმა ეს ჩატი უნდა გახსნას';
+      });
+      socket.on('friendActivity:error', ({ message } = {}) => {
+        if (message) appendSystemMessage('⚠️ ' + message);
+      });
+    }
 
     // ────────────────────────────────────────────────────────────
     // 12. Utility — append system message to chat
