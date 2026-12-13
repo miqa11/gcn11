@@ -5664,8 +5664,51 @@ function authenticateGuest(socket, preferredUsername = null) {
     if (registeredUsers.get(wallet.lc)?.isGuest) registeredUsers.delete(wallet.lc);
     guestWallets.delete(key);
   }
-  const user = registeredUsers.get(guestWallets.get(key)?.lc);
+  let walletLc = guestWallets.get(key)?.lc;
+  let user = registeredUsers.get(walletLc);
   let username = user?.isGuest ? user.username : null;
+  // A guest may have an older generated wallet name from a previous visit,
+  // then choose a temporary name in random chat. Keep their wallet (coins,
+  // avatar and other session data) but move it to the name they just chose so
+  // the same identity appears in Games and random chat.
+  if (username && typeof preferredUsername === "string") {
+    const clean = preferredUsername.trim(), lc = clean.toLowerCase();
+    const valid = clean.length >= NAME_MIN && clean.length <= NAME_MAX && /^[\w\u10D0-\u10FF\s\-.]+$/.test(clean) &&
+      !GUEST_NAME_RE.test(clean) && !isStaffName(clean) && !findBannedWord(clean) && !matchesBlockedUsername(clean) &&
+      !authReservedNames.has(lc) && !activeUsernames.has(lc) && !isRetiredName(lc) &&
+      (!registeredUsers.has(lc) || lc === walletLc);
+    if (valid) {
+      const previousLc = walletLc;
+      if (lc !== previousLc) {
+        registeredUsers.delete(previousLc);
+        for (const [socketId, guestLc] of guestSocketMap) {
+          if (guestLc !== previousLc) continue;
+          guestSocketMap.set(socketId, lc);
+          const guestSocket = io.sockets.sockets.get(socketId);
+          if (guestSocket) {
+            guestSocket.leave(`user:${previousLc}`);
+            guestSocket.join(`user:${lc}`);
+            if (guestSocket._regUser?.isGuest) {
+              guestSocket._regUser.usernameLower = lc;
+              guestSocket._regUser.username = clean;
+            }
+          }
+        }
+        for (const wallet of guestWallets.values()) {
+          if (wallet.lc === previousLc) wallet.lc = lc;
+        }
+        const guestSockets = onlineRegSockets.get(previousLc);
+        if (guestSockets) {
+          onlineRegSockets.delete(previousLc);
+          onlineRegSockets.set(lc, guestSockets);
+        }
+      }
+      user.username = clean;
+      registeredUsers.set(lc, user);
+      walletLc = lc;
+      username = clean;
+    }
+  }
   if (!username && typeof preferredUsername === "string") {
     const clean = preferredUsername.trim(), lc = clean.toLowerCase();
     const valid = clean.length >= NAME_MIN && clean.length <= NAME_MAX && /^[\w\u10D0-\u10FF\s\-.]+$/.test(clean) &&
