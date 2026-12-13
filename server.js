@@ -3574,6 +3574,14 @@ io.on("connection", (socket) => {
     }
 
     const lowerTrimmed = trimmed.toLowerCase();
+    // A signed-in guest can choose a temporary chat name after the guest
+    // wallet has already been authenticated. Keep that wallet identity in
+    // sync too, and don't let it take another guest's or a real account's name.
+    if (socket._regUser.isGuest && registeredUsers.has(lowerTrimmed) &&
+        lowerTrimmed !== socket._regUser.usernameLower) {
+      socket.emit("nameTaken");
+      return;
+    }
     let canResume = randomReconnect.canResume(socket, lowerTrimmed);
     if (pendingDisconnects.has(lowerTrimmed) && !canResume) {
       socket.emit("nameTaken");
@@ -3581,6 +3589,15 @@ io.on("connection", (socket) => {
     }
 
     function acceptName() {
+      if (socket._regUser?.isGuest) {
+        const walletLc = moveGuestIdentity(socket._regUser.usernameLower, trimmed);
+        if (!walletLc) {
+          socket.emit("nameTaken");
+          return false;
+        }
+        socket._regUser.usernameLower = walletLc;
+        socket._regUser.username = trimmed;
+      }
       socket.userName = trimmed;
       socket._randomChatName = lowerTrimmed;
       socket._randomChatTakeoverFrom = null;
@@ -3588,6 +3605,7 @@ io.on("connection", (socket) => {
       if (randomReconnect.restore(socket, lowerTrimmed)) socket.chatStartedAt = Date.now();
       else if (resumeChat && !socket.partner) socket.emit("partnerDisconnected", {});
       activeUsernames.add(lowerTrimmed);
+      return true;
     }
 
     if (socket._randomChatName === lowerTrimmed) {
@@ -5657,6 +5675,49 @@ function endGuestSession(socket) {
   }
 }
 
+function moveGuestIdentity(previousLc, requestedName) {
+  const clean = typeof requestedName === "string" ? requestedName.trim() : "";
+  const lc = clean.toLowerCase();
+  const user = registeredUsers.get(previousLc);
+  if (!user?.isGuest || clean.length < NAME_MIN || clean.length > NAME_MAX ||
+      !/^[\w\u10D0-\u10FF\s\-.]+$/.test(clean) || GUEST_NAME_RE.test(clean) || isStaffName(clean) ||
+      findBannedWord(clean) || matchesBlockedUsername(clean) || authReservedNames.has(lc) ||
+      isRetiredName(lc) || (activeUsernames.has(lc) && lc !== previousLc) ||
+      (registeredUsers.has(lc) && lc !== previousLc)) return null;
+
+  if (lc !== previousLc) {
+    registeredUsers.delete(previousLc);
+    for (const [socketId, guestLc] of guestSocketMap) {
+      if (guestLc !== previousLc) continue;
+      guestSocketMap.set(socketId, lc);
+      const guestSocket = io.sockets.sockets.get(socketId);
+      if (guestSocket) {
+        guestSocket.leave(`user:${previousLc}`);
+        guestSocket.join(`user:${lc}`);
+        if (guestSocket._regUser?.isGuest) {
+          guestSocket._regUser.usernameLower = lc;
+          guestSocket._regUser.username = clean;
+        }
+      }
+      const guestToken = guestTokenMap.get(socketId);
+      const tokenData = guestToken && authTokens.get(guestToken);
+      if (tokenData?.isGuest) tokenData.usernameLower = lc;
+    }
+    for (const wallet of guestWallets.values()) {
+      if (wallet.lc === previousLc) wallet.lc = lc;
+    }
+    const guestSockets = onlineRegSockets.get(previousLc);
+    if (guestSockets) {
+      onlineRegSockets.delete(previousLc);
+      onlineRegSockets.set(lc, guestSockets);
+    }
+  }
+
+  user.username = clean;
+  registeredUsers.set(lc, user);
+  return lc;
+}
+
 function authenticateGuest(socket, preferredUsername = null) {
   const key = socket.request.gaicaniGuestWallet || guestWalletKey(socket.request);
   const wallet = guestWallets.get(key);
@@ -5672,44 +5733,11 @@ function authenticateGuest(socket, preferredUsername = null) {
   // avatar and other session data) but move it to the name they just chose so
   // the same identity appears in Games and random chat.
   if (username && typeof preferredUsername === "string") {
-    const clean = preferredUsername.trim(), lc = clean.toLowerCase();
-    const valid = clean.length >= NAME_MIN && clean.length <= NAME_MAX && /^[\w\u10D0-\u10FF\s\-.]+$/.test(clean) &&
-      !GUEST_NAME_RE.test(clean) && !isStaffName(clean) && !findBannedWord(clean) && !matchesBlockedUsername(clean) &&
-      !authReservedNames.has(lc) && !activeUsernames.has(lc) && !isRetiredName(lc) &&
-      (!registeredUsers.has(lc) || lc === walletLc);
-    if (valid) {
-      const previousLc = walletLc;
-      if (lc !== previousLc) {
-        registeredUsers.delete(previousLc);
-        for (const [socketId, guestLc] of guestSocketMap) {
-          if (guestLc !== previousLc) continue;
-          guestSocketMap.set(socketId, lc);
-          const guestSocket = io.sockets.sockets.get(socketId);
-          if (guestSocket) {
-            guestSocket.leave(`user:${previousLc}`);
-            guestSocket.join(`user:${lc}`);
-            if (guestSocket._regUser?.isGuest) {
-              guestSocket._regUser.usernameLower = lc;
-              guestSocket._regUser.username = clean;
-            }
-          }
-          const guestToken = guestTokenMap.get(socketId);
-          const tokenData = guestToken && authTokens.get(guestToken);
-          if (tokenData?.isGuest) tokenData.usernameLower = lc;
-        }
-        for (const wallet of guestWallets.values()) {
-          if (wallet.lc === previousLc) wallet.lc = lc;
-        }
-        const guestSockets = onlineRegSockets.get(previousLc);
-        if (guestSockets) {
-          onlineRegSockets.delete(previousLc);
-          onlineRegSockets.set(lc, guestSockets);
-        }
-      }
-      user.username = clean;
-      registeredUsers.set(lc, user);
-      walletLc = lc;
-      username = clean;
+    const movedLc = moveGuestIdentity(walletLc, preferredUsername);
+    if (movedLc) {
+      walletLc = movedLc;
+      user = registeredUsers.get(walletLc);
+      username = user.username;
     }
   }
   if (!username && typeof preferredUsername === "string") {
