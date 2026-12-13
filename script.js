@@ -1579,7 +1579,14 @@ socket.on("nameAccepted", (acceptedName) => {
   // as before, not the ⋮ menu (that's reserved for registered users, who
   // already have myPageBtn shown via auth-client.js instead).
   const myPageBtnEl = document.getElementById("myPageBtn");
-  if (myPageBtnEl && myPageBtnEl.style.display === "none") myPageBtnEl.style.display = "inline-flex";
+  if (myPageBtnEl) {
+    const isRegisteredAccount = !!window.gaicaniAuthUser && !window.gaicaniAuthUser.isGuest;
+    myPageBtnEl.textContent = isRegisteredAccount ? "👤 ჩემი გვერდი" : "🎮 თამაშები";
+    myPageBtnEl.onclick = () => {
+      window.location.href = isRegisteredAccount ? "/dashboard.html" : "/dashboard.html#games";
+    };
+    if (myPageBtnEl.style.display === "none") myPageBtnEl.style.display = "inline-flex";
+  }
 
   if (isFirstLogin) {
     isFirstLogin = false;
