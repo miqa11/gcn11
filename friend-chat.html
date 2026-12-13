@@ -2317,6 +2317,9 @@ button, textarea, input { font-family: inherit; }
       });
       window.GaicaniAds?.setVip(myIsPro);
       socket.emit("friendChat:join", { friendUsername: friendName });
+      // Private minigames use an isolated activity channel. Join it for this
+      // friend pair so game requests can reach the person in this chat.
+      socket.emit("friendActivity:join", { friendUsername: friendName });
       loadFriendHeader();
       // Logged in (again) → whatever is still waiting goes out now.
       authed = true;
