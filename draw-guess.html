@@ -1224,7 +1224,7 @@
 
   /* ── Boot ────────────────────────────────────────────────────── */
   function init() {
-    socket = io(); attachTempBanGuard(socket);
+    socket = io(); window.gaicaniGameSocket = socket; window.dispatchEvent(new CustomEvent("gaicani:game-socket", { detail: socket })); attachTempBanGuard(socket);
     window.GaicaniRematch?.mount({ socket, game: "drawGuess", before: document.querySelector("#endScreen .dg-btn-primary"), roomId: () => currentRoomId, me: () => myUsernameLower });
     socket.on("connect", () => {
       if (token) socket.emit("auth:token", { token });

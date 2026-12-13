@@ -2522,6 +2522,22 @@ button, textarea, input { font-family: inherit; }
       });
     });
 
+    socket.on("bura:invited", ({ roomId, fromUsername }) => {
+      renderChatInviteBar({
+        icon: "♠️", messageHtml: `<strong>${esc(fromUsername)}</strong>-მა მოგიწვია ბურაზე`,
+        onAccept: () => { window.location.href = "/bura.html?room=" + encodeURIComponent(roomId); },
+        onDecline: () => socket.emit("bura:declineInvite", { roomId }),
+      });
+    });
+
+    socket.on("nardi:invited", ({ roomId, fromUsername }) => {
+      renderChatInviteBar({
+        icon: "🎲", messageHtml: `<strong>${esc(fromUsername)}</strong>-მა მოგიწვია ნარდზე`,
+        onAccept: () => { window.location.href = "/nardi.html?room=" + encodeURIComponent(roomId); },
+        onDecline: () => socket.emit("nardi:declineInvite", { roomId }),
+      });
+    });
+
     socket.on("auth:error", () => {
       elMessages.style.display = "none";
       elInputBar.style.display = "none";

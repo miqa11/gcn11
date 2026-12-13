@@ -896,7 +896,7 @@
 
   /* ── Boot ────────────────────────────────────────────────────── */
   function init() {
-    socket = io(); attachTempBanGuard(socket);
+    socket = io(); window.gaicaniGameSocket = socket; window.dispatchEvent(new CustomEvent("gaicani:game-socket", { detail: socket })); attachTempBanGuard(socket);
     socket.on("connect", () => {
       if (token) socket.emit("auth:token", { token });
       else socket.emit("auth:guest", { preferredUsername: sessionStorage.getItem("gaicani_guest_username") || null });
