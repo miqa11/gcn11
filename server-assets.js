@@ -25,6 +25,10 @@ const GUEST_ACCESS_PAGES = new Set([
   "/local-party.html", "/horror.html", "/flappy-bird.html", "/city.html",
 ]);
 const LEGAL_PAGES = new Set(["/terms.html", "/privacy.html"]);
+const GAME_INVITE_PAGES = new Set([
+  "/draw-guess.html", "/poker.html", "/chess.html", "/checkers.html", "/joker.html",
+  "/imposter.html", "/blackjack.html", "/bura.html", "/nardi.html",
+]);
 const GUEST_MODE_SCRIPT = '<script>document.documentElement.classList.add("guest-games-only");try{localStorage.removeItem("gaicani_auth_token");localStorage.removeItem("gaicani_auth_user")}catch(_){}</script>';
 
 const MONETAG_TAGS = [
@@ -74,6 +78,9 @@ function mountAssets(app, { root, monetag = false, guestGamesOnly = false }) {
   }
 
   function rewrite(html, pagePath) {
+    if (GAME_INVITE_PAGES.has(pagePath)) {
+      html = html.replace(/<\/head>/i, '<script defer src="/game-invite-overlay.js"></script>\n</head>');
+    }
     if (monetag) {
       html = html.replace(/<head(?:\s[^>]*)?>(?:\s*<meta\s[^>]*>)*/i, head => head + "\n" + MONETAG_TAGS + "\n");
     }

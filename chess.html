@@ -1157,7 +1157,7 @@
 
   /* ── Boot ────────────────────────────────────────────────────── */
   function init() {
-    socket = io(); attachTempBanGuard(socket);
+    socket = io(); window.gaicaniGameSocket = socket; window.dispatchEvent(new CustomEvent("gaicani:game-socket", { detail: socket })); attachTempBanGuard(socket);
     window.GaicaniComputer?.mount({ socket, game: "chess", before: $("createGameBtn").nextElementSibling });
     window.GaicaniRematch?.mount({ socket, game: "chess", before: $("resultBackBtn").parentElement, roomId: () => currentRoomId, me: () => myUsernameLower });
     socket.on("connect", () => {

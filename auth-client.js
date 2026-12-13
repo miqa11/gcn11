@@ -496,6 +496,22 @@
       });
     });
 
+    s.on("bura:invited", ({ roomId, fromUsername }) => {
+      renderChatInviteBar({
+        icon: "♠️", messageHtml: `<strong>${esc(fromUsername)}</strong>-მა მოგიწვია ბურაზე`,
+        onAccept: () => { window.location.href = "/bura.html?room=" + encodeURIComponent(roomId); },
+        onDecline: () => s.emit("bura:declineInvite", { roomId }),
+      });
+    });
+
+    s.on("nardi:invited", ({ roomId, fromUsername }) => {
+      renderChatInviteBar({
+        icon: "🎲", messageHtml: `<strong>${esc(fromUsername)}</strong>-მა მოგიწვია ნარდზე`,
+        onAccept: () => { window.location.href = "/nardi.html?room=" + encodeURIComponent(roomId); },
+        onDecline: () => s.emit("nardi:declineInvite", { roomId }),
+      });
+    });
+
     // ── Request accepted (by the other person) ────────────────────────
     s.on("friend:acceptedByOther", ({ byUsername, friends }) => {
       if (authUser && friends) authUser.friends = friends;

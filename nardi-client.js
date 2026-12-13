@@ -1,6 +1,6 @@
 (function(){
  "use strict";
- const $=id=>document.getElementById(id),E=window.NardiRules,socket=io();window.attachTempBanGuard?.(socket);
+ const $=id=>document.getElementById(id),E=window.NardiRules,socket=io();window.gaicaniGameSocket=socket;window.dispatchEvent(new CustomEvent("gaicani:game-socket",{detail:socket}));window.attachTempBanGuard?.(socket);
  let room=null,picked=new Set(),online=[],myName="",busy=false,connected=false,offset=0,chatKey="";
  const reasons={bearoff:"ქვები გაყვანილია",drop:"გადავების დათმობა",timeoutDrop:"კუბის პასუხის დრო ამოიწურა",timeout:"სვლის დრო ამოიწურა",timeouts:"დრო ზედიზედ ორჯერ ამოიწურა",disconnect:"კავშირი ვერ აღდგა",leave:"მატჩის დათმობა"};
  let selectedFrom=null,selectedDie=null,boardSeat=null;

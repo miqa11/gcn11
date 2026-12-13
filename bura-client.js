@@ -1,6 +1,6 @@
 (function(){
  "use strict";
- const $=id=>document.getElementById(id),E=window.BuraRules,socket=io();window.attachTempBanGuard?.(socket);
+ const $=id=>document.getElementById(id),E=window.BuraRules,socket=io();window.gaicaniGameSocket=socket;window.dispatchEvent(new CustomEvent("gaicani:game-socket",{detail:socket}));window.attachTempBanGuard?.(socket);
  let room=null,selected=[],picked=new Set(),online=[],myName="",busy=false,connected=false,offset=0,chatKey="";
  const TRICK_DISPLAY_MS=2000;
  let trickTimer;
