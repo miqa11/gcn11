@@ -73,6 +73,9 @@ function readJsonFile(file) {
     } catch { return null; }
   }
 }
+const SITE_ADS_FILE = path.join(DATA_PATH, "site_ads.json");
+const savedSiteAds = readJsonFile(SITE_ADS_FILE);
+let siteAdsEnabled = savedSiteAds?.enabled !== false;
 const crypto     = require("crypto");
 // 🔒 Private chats and voice/photo files are stored encrypted when the
 // CHAT_KEY environment variable is set — see server-chatcrypt.js.
@@ -582,6 +585,7 @@ for (const f of ["vt-queue.json", "vt-bans.json", "vt-log.json", "vt-checked.jso
 // These replace every predictable /admin/* and old panel/stats paths.
 const ROUTE = {
   panel:       "/x7k2mq9pn4w",  // visual admin panel  (users, ban/unban)
+  adsSetting:  "/c4v8n2q6jy1",  // GET/POST: global ad delivery switch (admin only)
   stats:       "/r3tz8vj1qs6",  // stats dashboard HTML — PUBLIC, no IP gate (by design)
   statsApi:    "/n5ph2ck7ew0",  // stats JSON API — PUBLIC, no IP gate (called by stats page)
   statsReset:  "/0p00hpdcmlh",  // POST: reset every counted statistic (admin login only)
@@ -2133,6 +2137,27 @@ app.post(ROUTE.unbanTemp, ownerOnly, (req, res) => {
 });
 
 // ── 🚫 Banned phrases: the list, add / remove, and the log of bans ──────────
+app.get("/api/site-ads-status", (req, res) => {
+  res.setHeader("Cache-Control", "no-store");
+  res.json({ enabled: siteAdsEnabled });
+});
+app.get(ROUTE.adsSetting, ownerOnly, (req, res) => {
+  res.json({ enabled: siteAdsEnabled });
+});
+app.post(ROUTE.adsSetting, ownerOnly, express.json({ limit: "1kb" }), (req, res) => {
+  if (typeof req.body?.enabled !== "boolean") return res.status(400).json({ error: "enabled must be true or false" });
+  const enabled = req.body.enabled;
+  try {
+    writeFileAtomic(SITE_ADS_FILE, JSON.stringify({ enabled, updatedAt: new Date().toISOString() }));
+    siteAdsEnabled = enabled;
+    console.log(`[ADS] Site ads ${enabled ? "enabled" : "disabled"} by admin`);
+    res.json({ success: true, enabled: siteAdsEnabled });
+  } catch (error) {
+    console.error("[ADS] Could not save site ad setting:", error.message);
+    res.status(500).json({ error: "Could not save ad setting" });
+  }
+});
+
 app.get(ROUTE.adFilter, ownerOnly, (req, res) => {
   const v = adFilter.view();
   res.json({ patterns: v.patterns, total: v.total,
@@ -2460,6 +2485,14 @@ code { background:rgba(214,168,79,.12); color:var(--en-gold); border-radius:5px;
 .ov-card.live .v { color:#62e3b3; }
 .ov-card.warn { border-color:rgba(240,185,58,.45); background:rgba(240,185,58,.08); }
 .ov-card.warn .v { color:#f6c453; }
+.ads-control { display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;background:linear-gradient(135deg,rgba(91,119,255,.11),rgba(139,85,255,.08));border:1px solid var(--en-line);border-radius:14px;padding:14px 16px;margin:12px 0 18px; }
+.ads-control-title { color:var(--en-gold);font-weight:800; }
+.ads-control-copy,.ads-control-state { color:var(--en-muted);font-size:.82em;margin-top:4px; }
+.ads-control-state.on { color:#62e3b3; }
+.ads-control-state.off { color:#ff7a8d; }
+.ads-toggle { min-width:132px;border:1px solid rgba(244,217,143,.32);border-radius:10px;padding:10px 16px;color:#fff;font-weight:800;cursor:pointer;background:linear-gradient(135deg,#27d39a,#159a6c); }
+.ads-toggle.off { background:linear-gradient(135deg,#ff5f80,#c21d49); }
+.ads-toggle:disabled { opacity:.55;cursor:wait; }
 @media (max-width:600px) { .manual-ban-box textarea, .manual-ban-box input[type=text], #regSearch { font-size:16px; } }
 </style>
 </head>
@@ -2474,6 +2507,14 @@ code { background:rgba(214,168,79,.12); color:var(--en-gold); border-radius:5px;
 <div class="ov-wrap" id="overview">
   <div class="ov-head"><span class="ov-title">Overview</span><a class="ov-link" id="ovStatsLink" target="_blank" rel="noopener">📊 Open full statistics</a></div>
   <div id="ovBody"><div class="ov-grid"><div class="ov-card"><div class="v">…</div><div class="l">loading</div></div></div></div>
+</div>
+<div class="ads-control" role="group" aria-label="Global site ads">
+  <div>
+    <div class="ads-control-title">📢 Site advertisements</div>
+    <div class="ads-control-copy">Turn ad delivery on or off across the site. Your choice is saved across restarts.</div>
+    <div id="adsControlState" class="ads-control-state" aria-live="polite">Checking setting…</div>
+  </div>
+  <button type="button" id="adsToggleButton" class="ads-toggle" onclick="toggleSiteAds()" disabled>Loading…</button>
 </div>
 <script>
 /* Overview strip — at-a-glance numbers. Uses the public stats data plus the
@@ -2648,6 +2689,55 @@ const R = ${JSON.stringify(ROUTE)};
 async function api(method, url) {
   const r = await fetch(url, { method });
   return r.json();
+}
+
+let adminAdsEnabled = null;
+function renderAdsControl() {
+  const state = document.getElementById("adsControlState");
+  const button = document.getElementById("adsToggleButton");
+  if (!state || !button || adminAdsEnabled === null) return;
+  state.className = "ads-control-state " + (adminAdsEnabled ? "on" : "off");
+  state.textContent = adminAdsEnabled ? "Ads are ON across the site" : "Ads are OFF across the site";
+  button.className = "ads-toggle" + (adminAdsEnabled ? "" : " off");
+  button.textContent = adminAdsEnabled ? "Turn ads off" : "Turn ads on";
+  button.disabled = false;
+}
+async function loadSiteAdsSetting() {
+  const button = document.getElementById("adsToggleButton");
+  try {
+    const data = await api("GET", R.adsSetting);
+    if (typeof data.enabled !== "boolean") throw new Error("Invalid setting response");
+    adminAdsEnabled = data.enabled;
+    renderAdsControl();
+  } catch (error) {
+    const state = document.getElementById("adsControlState");
+    if (state) { state.className = "ads-control-state off"; state.textContent = "Could not load ad setting"; }
+    if (button) { button.disabled = true; button.textContent = "Unavailable"; }
+  }
+}
+async function toggleSiteAds() {
+  if (adminAdsEnabled === null) return;
+  const button = document.getElementById("adsToggleButton");
+  const desired = !adminAdsEnabled;
+  button.disabled = true;
+  button.textContent = "Saving…";
+  try {
+    const response = await fetch(R.adsSetting, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ enabled: desired }),
+    });
+    const data = await response.json();
+    if (!response.ok || data.success !== true || typeof data.enabled !== "boolean")
+      throw new Error(data.error || "Could not save setting");
+    adminAdsEnabled = data.enabled;
+    renderAdsControl();
+    setStatus(data.enabled ? "✅ Ads are on across the site" : "✅ Ads are off across the site");
+  } catch (error) {
+    button.disabled = false;
+    renderAdsControl();
+    setStatus("❌ " + error.message);
+  }
 }
 
 // -- Collapse / expand all sections ------------------------------------
@@ -3026,6 +3116,7 @@ function setStatus(msg) {
 async function loadAll() {
   loadOverview();
   loadAdFilter();
+  loadSiteAdsSetting();
   try {
     const d = await api("GET", R.users);
     const el = document.getElementById("users");

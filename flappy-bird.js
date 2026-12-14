@@ -388,6 +388,7 @@
       showToast("სესიის რეკლამის სტატუსი მოწმდება — მოიცადე წამით და სცადე თავიდან.");
       return;
     }
+    if (window.GaicaniAds.adsEnabled?.() === false) { prepareRound(); return; }
     if (window.GaicaniAds.openDirect()) { prepareRound(); return; }
     showEntry();
     elAdLink.href = window.GaicaniAds.directUrl;
@@ -397,7 +398,14 @@
 
   elPlayBtn.addEventListener("click", openRound);
   elRestartBtn.addEventListener("click", openRound);
-  elAdLink.addEventListener("click", () => prepareRound(true));
+  elAdLink.addEventListener("click", (event) => {
+    if (window.GaicaniAds.adsEnabled?.() === false) {
+      event.preventDefault();
+      prepareRound();
+      return;
+    }
+    prepareRound(true);
+  });
 
   function handleFlapInput() {
     if (state === STATE.READY && socket?.connected && authenticated) startPlaying();
