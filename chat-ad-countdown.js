@@ -14,7 +14,7 @@
       const compact = badge.classList.contains("chat-ad-button-count");
       badge.textContent = compact ? String(remaining[kind]) : "რეკლამამდე · " + remaining[kind];
       if (compact) badge.setAttribute("aria-label", "რეკლამამდე " + remaining[kind] + " დაჭერა");
-      if (blocked[kind]) {
+      if (blocked[kind] && window.GaicaniAds?.adsEnabled?.() === true) {
         const link = document.createElement("a");
         link.className = "chat-ad-open";
         link.href = window.GaicaniAds.directUrl;
@@ -29,12 +29,26 @@
     }
   }
 
+  function syncCounterVisibility() {
+    const visible = window.GaicaniAds?.adsEnabled?.() === true;
+    document.querySelectorAll(".chat-ad-countdown").forEach((badge) => { badge.hidden = !visible; });
+  }
+
   for (const [kind, limit] of Object.entries(limits)) {
     let stored;
     try { stored = Number(sessionStorage.getItem(storageKey(kind))); } catch {}
     remaining[kind] = Number.isInteger(stored) && stored > 0 && stored <= limit ? stored : limit;
     render(kind);
   }
+
+  window.addEventListener("gaicani-ads-eligibility", () => {
+    if (window.GaicaniAds?.adsEnabled?.() !== true) {
+      for (const kind of Object.keys(blocked)) blocked[kind] = false;
+    }
+    for (const kind of Object.keys(limits)) render(kind);
+    syncCounterVisibility();
+  });
+  syncCounterVisibility();
 
   window.GaicaniChatAds = {
     count(kind) {
