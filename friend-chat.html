@@ -633,6 +633,7 @@
     @media (max-width: 600px) {
       #fc-input-bar.long-text #fc-question-btn,
       #fc-input-bar.long-text #fc-voice-btn,
+      #fc-input-bar.long-text #fc-photo-btn,
       #fc-input-bar.long-text .fc-char-count:not(.warning) { display: none !important; }
     }
 
@@ -1166,6 +1167,8 @@ button, textarea, input { font-family: inherit; }
     <button class="fc-extra-btn" id="fc-gif-btn" title="ემოჯი, სტიკერები და GIF" aria-label="ემოჯი, სტიკერები და GIF" style="font-size:20px">😊</button>
     <button class="fc-extra-btn" id="fc-question-btn" title="შემთხვევითი კითხვა">?</button>
     <button class="fc-extra-btn" id="fc-voice-btn" title="ხმოვანი შეტყობინება" aria-label="ხმოვანი შეტყობინების ჩაწერა" style="display:none">🎤</button>
+    <button class="fc-extra-btn" id="fc-photo-btn" title="ფოტოს გაგზავნა" aria-label="ფოტოს გაგზავნა" style="display:none">📷</button>
+    <input type="file" id="fc-photo-input" accept="image/*" hidden />
     <!-- 🎤 recording: covers the input bar until you send or cancel -->
     <div class="fc-rec" id="fc-rec" hidden>
       <button type="button" class="fc-rec-cancel" id="fc-rec-cancel" aria-label="გაუქმება">🗑️</button>
@@ -1790,44 +1793,20 @@ button, textarea, input { font-family: inherit; }
       const img = window.GaicaniStickers?.img(msg.sticker);
       if (img) bubble.appendChild(img); else bubble.textContent = "🙂";
     } else if (msg.type === "photo") {
-      // 📷 View-once (see view-once.js): the friend is asked first, sees it
-      // blurred, taps, and it's on screen for 10 seconds — then it's deleted.
-      if (msg.gone) {
-        bubble.appendChild(photoGoneNote(msg.gone, isMe));
-      } else if (!isMe) {
-        bubble.appendChild(window.GaicaniViewOnce.card({
-          from: friendName,
-          onAnswer: async (accept) => {
-            if (!accept) { photoDone(msg, "declined"); return null; }
-            return photoBlobUrl(msg);
-          },
-          onViewed: () => photoDone(msg, "viewed"),
-        }).el);
-      } else {
-        // The sender sees their own photo (they know what they sent).
-        const img = document.createElement("img");
-        img.className = "fc-gif-img";
-        img.loading = "lazy";
-        if (msg.e2e && !msg.localUrl) {
-          // 🔐 fetched locked, opened here
-          img.classList.add("fc-photo-loading");
-          sealedMediaUrl(msg).then((u) => {
-            img.classList.remove("fc-photo-loading");
-            if (u) { img.src = u; return; }
-            const note = document.createElement("span");
-            note.className = "fc-bubble-locked";
-            note.textContent = "🔒 ფოტოს გახსნა ამ მოწყობილობაზე ვერ ხერხდება";
-            img.replaceWith(note);
-          });
-        } else {
-          img.src = msg.localUrl || msg.photoUrl;
-        }
-        bubble.appendChild(img);
-        const cap = document.createElement("div");
-        cap.className = "fc-photo-cap";
-        cap.textContent = `👁 ერთჯერადი — ${friendName} ჯერ არ უნახავს`;
-        bubble.appendChild(cap);
-      }
+      const img = document.createElement("img");
+      img.className = "fc-gif-img";
+      img.loading = "lazy";
+      img.alt = "ფოტო";
+      if (msg.localUrl) img.src = msg.localUrl;
+      else if (msg.e2e) {
+        img.classList.add("fc-photo-loading");
+        sealedMediaUrl(msg).then((u) => {
+          img.classList.remove("fc-photo-loading");
+          if (u) img.src = u;
+          else { const note = document.createElement("span"); note.className = "fc-bubble-locked"; note.textContent = "🔒 ფოტოს გახსნა ამ მოწყობილობაზე ვერ ხერხდება"; img.replaceWith(note); }
+        });
+      } else img.src = msg.photoUrl;
+      bubble.appendChild(img);
     } else {
       const textSpan = document.createElement("span");
       textSpan.textContent = msg.text; // auto-escapes
@@ -2388,11 +2367,18 @@ button, textarea, input { font-family: inherit; }
       incUnread();
     }));
 
-    // Response to sending a photo — mirrors the text privateMsg:sent pattern.
-    socket.on("privateMsg:photoSent", ({ success, error, messageId } = {}) => {
-      if (success !== false) return;
-      if (String(error || "").startsWith("e2ee-")) { refreshKeys(); showToast("⚠️ ფოტო ვერ გაიგზავნა — სცადე თავიდან"); return; }
+    socket.on("privateMsg:photoSent", ({ success, error, messageId, photoUrl } = {}) => {
+      const m = messages.find((x) => x.id === messageId);
+      const row = messageId && document.querySelector(`.fc-row[data-msgid="${CSS.escape(messageId)}"]`);
+      if (success) {
+        if (m) { m.pending = false; if (photoUrl) m.photoUrl = photoUrl; }
+        row?.classList.remove("pending");
+        return;
+      }
+      if (String(error || "").startsWith("e2ee-")) { refreshKeys(); error = "ფოტო ვერ გაიგზავნა — სცადე თავიდან"; }
       showToast("⚠️ " + (error || "ფოტო ვერ გაიგზავნა"));
+      if (m) messages.splice(messages.indexOf(m), 1);
+      row?.remove();
     });
     socket.on("privateMsg:voiceSent", (r = {}) => voiceSentResult(r));
 
@@ -2686,8 +2672,7 @@ button, textarea, input { font-family: inherit; }
     });
   }
 
-  // Existing view-once photos remain readable until viewed or expired.
-  // The receiver's side: fetch (and unlock) only after they said yes.
+  // Fetch persistent photos and voices (and unlock E2EE files) on demand.
   async function photoBlobUrl(msg) {
     if (msg.e2e) { const u = await sealedMediaUrl(msg); mediaUrls.delete(msg.photoUrl); return u; }
     try {
@@ -2717,6 +2702,78 @@ button, textarea, input { font-family: inherit; }
     const isMe = row.classList.contains("me");
     bubble.replaceChildren(photoGoneNote(state, isMe));
   }
+
+    /* ── 📷 Persistent photo messages ─────────────────────────────── */
+  const elPhotoBtn = $("fc-photo-btn"), elPhotoInput = $("fc-photo-input");
+  let photoSendingEnabled = false;
+  async function refreshPhotoSetting() {
+    try {
+      const response = await fetch("/api/site-photos-status", { cache: "no-store" });
+      const data = await response.json();
+      photoSendingEnabled = response.ok && data.enabled === true;
+    } catch (_) { photoSendingEnabled = false; }
+    if (elPhotoBtn) {
+      elPhotoBtn.style.display = photoSendingEnabled ? "" : "none";
+      elPhotoBtn.disabled = !photoSendingEnabled;
+    }
+  }
+  refreshPhotoSetting();
+  setInterval(refreshPhotoSetting, 10000);
+  elPhotoBtn?.addEventListener("click", () => {
+    if (photoSendingEnabled) elPhotoInput?.click();
+  });
+  async function compressPhoto(file) {
+    const bitmap = await createImageBitmap(file);
+    let scale = Math.min(1, 1280 / Math.max(bitmap.width, bitmap.height));
+    let blob = null;
+    for (let attempt = 0; attempt < 5; attempt++) {
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+      canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+      canvas.getContext("2d", { alpha: false }).drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+      blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/jpeg", Math.max(.42, .78 - attempt * .09)));
+      if (blob && blob.size <= 650 * 1024) break;
+      scale *= .82;
+    }
+    bitmap.close?.();
+    if (!blob || blob.size > 650 * 1024) throw new Error("ფოტო ზედმეტად დიდია — აირჩიე პატარა ფოტო");
+    return blob;
+  }
+  async function sendPhoto(file) {
+    if (!file || !socket?.connected) return;
+    if (!photoSendingEnabled) { showToast("📷 ფოტოების გაგზავნა ამჟამად გამორთულია"); return; }
+    if (E2EE && E2EE.mustSeal(friendLc) && !E2EE.canSeal(friendLc)) { showToast(LOCKED_SEND_MSG, 4500); showUnlock(true); return; }
+    let blob;
+    try { blob = await compressPhoto(file); }
+    catch (error) { showToast("⚠️ " + (error.message || "ფოტო ვერ ჩაიტვირთა")); return; }
+    const messageId = fcGenId();
+    const localUrl = URL.createObjectURL(blob);
+    appendMessage({ id: messageId, from: myUsername, type: "photo", localUrl, pending: true, ts: new Date().toISOString() });
+    const failLocalPhoto = (error) => {
+      const m = messages.find((x) => x.id === messageId);
+      if (m) messages.splice(messages.indexOf(m), 1);
+      document.querySelector(`.fc-row[data-msgid="${CSS.escape(messageId)}"]`)?.remove();
+      URL.revokeObjectURL(localUrl);
+      showToast("⚠️ " + error);
+    };
+    const emitPhoto = (imageData, e2e) => socket.emit("privateMsg:sendPhoto", { toUsername: friendName, imageData, messageId, e2e });
+    if (E2EE && E2EE.canSeal(friendLc)) {
+      try {
+        const { env, data } = await E2EE.sealFile(friendLc, "photo", await blobBytes(blob));
+        emitPhoto(data, env);
+      } catch (_) { failLocalPhoto("ფოტოს დაშიფვრა ვერ მოხერხდა"); }
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => emitPhoto(String(reader.result).split(",")[1] || "", null);
+    reader.onerror = () => failLocalPhoto("ფოტოს წაკითხვა ვერ მოხერხდა");
+    reader.readAsDataURL(blob);
+  }
+  elPhotoInput?.addEventListener("change", () => {
+    const file = elPhotoInput.files?.[0];
+    elPhotoInput.value = "";
+    sendPhoto(file);
+  });
 
     /* ── 🎤 Voice messages ─────────────────────────────────────────
      Tap 🎤 → recording bar (🗑️ cancel · time · ➤ send), up to 60 s. Sent as
