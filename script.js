@@ -92,6 +92,8 @@ const originalTitle     = document.title;
 const chat           = document.getElementById("chat");
 const messageInput   = document.getElementById("messageInput");
 const sendBtn        = document.getElementById("sendBtn");
+const photoBtn       = document.getElementById("photoBtn");
+const photoInput     = document.getElementById("photoInput");
 const nextBtn        = document.getElementById("nextBtn");
 const scrollToTopBtn = document.getElementById("scrollToTopBtn");
 const blockBtn       = document.getElementById("blockBtn");
@@ -99,6 +101,7 @@ const reportBtn      = document.getElementById("reportBtn");
 const interestsBtn   = document.getElementById("interestsBtn");
 const bioPopup       = document.getElementById("bioPopup");
 const bioInput       = document.getElementById("bioInput");
+let randomPhotoSendingEnabled = false;
 
 // Every actual "block" action — regardless of which button/flow triggered
 // it — should go through this single function instead of calling
@@ -621,6 +624,25 @@ function addGifMessage(gifUrl, isYou) {
   if (stick) scheduleScroll();
 }
 
+function addPhotoMessage(url, isYou) {
+  const stick = isYou || chatNearBottom();
+  const wrapper = document.createElement("div");
+  wrapper.className = `message-wrapper gif-msg-wrapper ${isYou ? "you" : "partner"}`;
+  const img = document.createElement("img");
+  img.src = url;
+  img.alt = "ფოტო";
+  img.className = "gif-message-img";
+  img.loading = "lazy";
+  img.decoding = "async";
+  const timestamp = document.createElement("div");
+  timestamp.className = "timestamp";
+  timestamp.textContent = formatTimestamp(new Date());
+  wrapper.append(img, timestamp);
+  chat.appendChild(wrapper);
+  if (stick) scheduleScroll();
+  return wrapper;
+}
+
 // ── Question card ─────────────────────────────────────────────────────────────
 function addQuestionCard(questionText, isYou) {
   const stick = isYou || chatNearBottom();
@@ -668,10 +690,6 @@ function hideTypingIndicator() {
 }
 
 function clearChat() {
-  for (const { url } of photoCards.values()) if (url) URL.revokeObjectURL(url);
-  photoCards.clear();
-  for (const resolve of photoWaits.values()) resolve(null);
-  photoWaits.clear();
   chat.innerHTML = "";
   clearReply();
 }
@@ -716,6 +734,7 @@ function setInputsEnabled(enabled) {
   sendBtn.disabled        = !enabled;
   gifBtn.disabled         = !enabled;
   questionBtn.disabled    = !enabled;
+  if (photoBtn) photoBtn.disabled = !enabled || !randomPhotoSendingEnabled;
   if (!enabled) {
     // Clear any text typed during a race (e.g. keyboard still open while searching)
     messageInput.value = "";
@@ -1831,46 +1850,82 @@ function isVip() { const u = window.gaicaniAuthUser; return !!(window.gaicaniGue
 socket.on("auth:proStatusChanged", () => setTimeout(() => {
   if (partnerConnected) setPartnerNameDisplay(partnerName, partnerIsVip); // became VIP → no more gold
 }, 0));
-// Legacy view-once photos can still finish displaying.
-// Someone is sending me a photo: ask first.
-const photoWaits = new Map(), photoCards = new Map();
-socket.on("rcPhoto:offer", ({ id, from } = {}) => {
-  if (!partnerConnected || !window.GaicaniViewOnce || !id) return;
-  const stick = chatNearBottom();
-  const card = window.GaicaniViewOnce.card({
-    from: from || partnerName,
-    onAnswer: (accept) => new Promise((resolve) => {
-      socket.emit("rcPhoto:answer", { id, accept: !!accept });
-      if (!accept) return resolve(null);
-      const t = setTimeout(() => { photoWaits.delete(id); resolve(null); }, 25000);
-      photoWaits.set(id, (url) => { clearTimeout(t); resolve(url); });
-    }),
-    onViewed: () => {
-      photoCards.delete(id);
-      socket.emit("rcPhoto:viewed", { id });
-    },
-  });
-  photoCards.set(id, { card, url: null });
-  const wrapper = document.createElement("div");
-  wrapper.className = "message-wrapper partner";
-  wrapper.appendChild(card.el);
-  chat.appendChild(wrapper);
-  if (stick) scheduleScroll();
+socket.on("rcPhoto:deliver", ({ id, data, from } = {}) => {
+  if (!partnerConnected || !id || typeof data !== "string" || from !== partnerName) return;
+  const url = "data:image/jpeg;base64," + data;
+  addPhotoMessage(url, false);
   playNotification("message");
   incrementUnread();
 });
-socket.on("rcPhoto:deliver", async ({ id, data } = {}) => {
-  const done = photoWaits.get(id);
-  const photo = photoCards.get(id);
-  if (!done || !photo) return;
-  let blob;
-  try { blob = await (await fetch("data:image/jpeg;base64," + data)).blob(); } catch (_) {}
-  if (photoWaits.get(id) !== done) return;
-  photoWaits.delete(id);
-  if (blob) photo.url = URL.createObjectURL(blob);
-  done(photo.url);
+
+async function refreshRandomPhotoSetting() {
+  try {
+    const response = await fetch("/api/site-photos-status", { cache: "no-store" });
+    const data = await response.json();
+    randomPhotoSendingEnabled = response.ok && data.enabled === true;
+  } catch (_) { randomPhotoSendingEnabled = false; }
+  if (photoBtn) {
+    photoBtn.hidden = !randomPhotoSendingEnabled;
+    photoBtn.disabled = !randomPhotoSendingEnabled || !partnerConnected;
+  }
+}
+refreshRandomPhotoSetting();
+setInterval(refreshRandomPhotoSetting, 10000);
+
+async function compressRandomPhoto(file) {
+  let bitmap, tempUrl = null;
+  if (window.createImageBitmap) {
+    try { bitmap = await createImageBitmap(file); } catch (_) {}
+  }
+  if (!bitmap) {
+    tempUrl = URL.createObjectURL(file);
+    bitmap = await new Promise((resolve, reject) => {
+      const image = new Image();
+      image.onload = () => resolve(image);
+      image.onerror = () => reject(new Error("ფოტო ვერ ჩაიტვირთა"));
+      image.src = tempUrl;
+    });
+  }
+  let scale = Math.min(1, 1280 / Math.max(bitmap.width, bitmap.height));
+  let blob = null;
+  for (let i = 0; i < 5; i++) {
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+    canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+    canvas.getContext("2d", { alpha: false }).drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+    blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/jpeg", Math.max(.42, .78 - i * .09)));
+    if (blob && blob.size <= 650 * 1024) break;
+    scale *= .82;
+  }
+  bitmap.close?.();
+  if (tempUrl) URL.revokeObjectURL(tempUrl);
+  if (!blob || blob.size > 650 * 1024) throw new Error("ფოტო ზედმეტად დიდია");
+  return blob;
+}
+photoBtn?.addEventListener("click", () => {
+  if (partnerConnected && randomPhotoSendingEnabled) photoInput?.click();
 });
-socket.on("rcPhoto:withdrawn", ({ id } = {}) => { photoCards.get(id)?.card.setText("⌛ ფოტო გაუქმდა"); });
+photoInput?.addEventListener("change", async () => {
+  const file = photoInput.files?.[0];
+  photoInput.value = "";
+  if (!file || !partnerConnected || !randomPhotoSendingEnabled) return;
+  try {
+    const blob = await compressRandomPhoto(file);
+    const reader = new FileReader();
+    reader.onerror = () => showToast("⚠️ ფოტოს წაკითხვა ვერ მოხერხდა");
+    reader.onload = () => {
+      const data = String(reader.result).split(",")[1] || "";
+      const id = `photo_${Date.now()}_${Math.random().toString(36).slice(2, 9)}`;
+      const toName = partnerName;
+      socket.emit("rcPhoto:offer", { id, data }, (result = {}) => {
+        if (!result.ok) { showToast("⚠️ " + (result.error || "ფოტო ვერ გაიგზავნა")); return; }
+        if (!partnerConnected || partnerName !== toName) return;
+        addPhotoMessage("data:image/jpeg;base64," + data, true);
+      });
+    };
+    reader.readAsDataURL(blob);
+  } catch (error) { showToast("⚠️ " + (error.message || "ფოტო ვერ ჩაიტვირთა")); }
+});
 
 socket.on("partnerTyping", (typing) => {
   typing ? showTypingIndicator() : hideTypingIndicator();

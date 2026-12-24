@@ -2541,8 +2541,8 @@ code { background:rgba(214,168,79,.12); color:var(--en-gold); border-radius:5px;
 </div>
 <div class="ads-control" role="group" aria-label="Private photo sending">
   <div>
-    <div class="ads-control-title">📷 Private photo sending</div>
-    <div class="ads-control-copy">Allow or block new photo messages in private chats. Existing chat photos remain visible.</div>
+    <div class="ads-control-title">📷 Chat photo sending</div>
+    <div class="ads-control-copy">Allow or block new photo messages in random and private chats. Existing private chat photos remain visible.</div>
     <div id="photosControlState" class="ads-control-state" aria-live="polite">Checking setting…</div>
   </div>
   <button type="button" id="photosToggleButton" class="ads-toggle off" onclick="toggleSitePhotos()" disabled>Loading…</button>
@@ -2809,7 +2809,7 @@ async function toggleSitePhotos() {
       throw new Error(data.error || "Could not save setting");
     adminPhotosEnabled = data.enabled;
     renderPhotosControl();
-    setStatus(data.enabled ? "✅ Private photo sending is on" : "✅ Private photo sending is off");
+    setStatus(data.enabled ? "✅ Chat photo sending is on" : "✅ Chat photo sending is off");
   } catch (error) {
     renderPhotosControl();
     setStatus("❌ " + error.message);
@@ -4048,32 +4048,26 @@ io.on("connection", (socket) => {
   });
 
 
-  // Reject photo sends from older clients as well as the current UI.
-  socket.on("rcPhoto:offer", (_payload, ack) => {
-    if (typeof ack === "function") ack({ error: "ფოტოების გაგზავნა გამორთულია." });
+  socket.on("rcPhoto:offer", ({ id, data } = {}, ack) => {
+    const reply = (result) => { if (typeof ack === "function") ack(result); };
+    if (!sitePhotosEnabled) return reply({ ok: false, error: "ფოტოების გაგზავნა ამჟამად გამორთულია." });
+    if (!socket.userName || !socket.partner || !socket.partner.connected || socket.partner.partner !== socket ||
+        socket.partner._isGhost || socket.partner.isSupportAI)
+      return reply({ ok: false, error: "ფოტოს გაგზავნა მხოლოდ აქტიურ ჩატში შეგიძლია." });
+    if (typeof id !== "string" || !/^[\w-]{8,100}$/.test(id) || typeof data !== "string" || data.length > 930_000)
+      return reply({ ok: false, error: "ფოტო დაზიანებულია ან ზედმეტად დიდია." });
+    if (mediaRateLimited(socket, "randomPhoto", 6, 60_000))
+      return reply({ ok: false, error: "ძალიან ხშირად აგზავნი — ცოტა დაელოდე." });
+    let bytes;
+    try { bytes = Buffer.from(data, "base64"); } catch { bytes = null; }
+    if (!bytes || bytes.length < 100 || bytes.length > 700 * 1024 ||
+        bytes[0] !== 0xff || bytes[1] !== 0xd8 || bytes[2] !== 0xff)
+      return reply({ ok: false, error: "ფოტოს ფორმატი ვერ ამოვიცანი." });
+    const partner = socket.partner;
+    partner.emit("rcPhoto:deliver", { id, data, from: socket.userName });
+    bumpStat("photoRandom");
+    reply({ ok: true });
   });
-  socket.on("rcPhoto:answer", ({ id, accept } = {}) => {
-    const from = socket._rcIncoming && socket._rcIncoming.get(id);
-    if (!from) return;
-    socket._rcIncoming.delete(id);
-    const offer = from._rcPhoto;
-    if (!offer || offer.id !== id) return;
-    clearTimeout(offer.timer);
-    from._rcPhoto = null;
-    if (accept && from.partner === socket) {
-      socket.emit("rcPhoto:deliver", { id, data: offer.buf.toString("base64") });
-      socket._rcSeenFrom = socket._rcSeenFrom || new Map();
-      socket._rcSeenFrom.set(id, from);
-      from.emit("rcPhoto:status", { id, state: "accepted" });
-    } else from.emit("rcPhoto:status", { id, state: "declined" });
-  });
-  socket.on("rcPhoto:viewed", ({ id } = {}) => {
-    const from = socket._rcSeenFrom && socket._rcSeenFrom.get(id);
-    if (!from) return;
-    socket._rcSeenFrom.delete(id);
-    if (from.connected) from.emit("rcPhoto:status", { id, state: "viewed" });
-  });
-
   // ── Question card ─────────────────────────────────────────────────────────
   socket.on("sendQuestion", ({ text }) => {
     if (!socket.partner || typeof text !== "string") return;
