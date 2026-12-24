@@ -102,6 +102,8 @@ const interestsBtn   = document.getElementById("interestsBtn");
 const bioPopup       = document.getElementById("bioPopup");
 const bioInput       = document.getElementById("bioInput");
 let randomPhotoSendingEnabled = false;
+const pendingPhotoPrompts = new Map();
+const outgoingPhotoRequests = new Map();
 
 // Every actual "block" action — regardless of which button/flow triggered
 // it — should go through this single function instead of calling
@@ -690,6 +692,8 @@ function hideTypingIndicator() {
 }
 
 function clearChat() {
+  closeRandomPhotoPrompts();
+  outgoingPhotoRequests.clear();
   chat.innerHTML = "";
   clearReply();
 }
@@ -1077,6 +1081,52 @@ function showConfirmModal(message, confirmLabel, onConfirm) {
   backdrop.appendChild(content);
   modal.appendChild(backdrop);
   document.body.appendChild(modal);
+}
+
+function showRandomPhotoConsent(from, onAnswer) {
+  const modal = document.createElement("div");
+  modal.className = "photo-confirm-modal";
+  const backdrop = document.createElement("div");
+  backdrop.className = "photo-confirm-backdrop";
+  const content = document.createElement("div");
+  content.className = "photo-confirm-content";
+  content.addEventListener("click", (event) => event.stopPropagation());
+  const title = document.createElement("p");
+  title.className = "photo-confirm-title";
+  title.textContent = `📷 ${from} ფოტოს გამოგიგზავნით. გსურთ მიღება?`;
+  const buttons = document.createElement("div");
+  buttons.className = "photo-confirm-buttons";
+  const decline = document.createElement("button");
+  decline.type = "button";
+  decline.className = "photo-confirm-btn cancel";
+  decline.textContent = "უარი";
+  decline.addEventListener("click", () => { modal.remove(); onAnswer(false); });
+  const accept = document.createElement("button");
+  accept.type = "button";
+  accept.className = "photo-confirm-btn confirm";
+  accept.textContent = "მიღება";
+  accept.addEventListener("click", () => { modal.remove(); onAnswer(true); });
+  backdrop.addEventListener("click", () => { modal.remove(); onAnswer(false); });
+  buttons.append(decline, accept);
+  content.append(title, buttons);
+  backdrop.appendChild(content);
+  modal.appendChild(backdrop);
+  document.body.appendChild(modal);
+  return () => modal.remove();
+}
+
+function answerRandomPhotoRequest(id, accept) {
+  const prompt = pendingPhotoPrompts.get(id);
+  if (!prompt) return;
+  pendingPhotoPrompts.delete(id);
+  prompt.close();
+  socket.emit("rcPhoto:answer", { id, accept: !!accept }, (result = {}) => {
+    if (!result.ok && accept) showToast("⚠️ " + (result.error || "ფოტოს მიღება ვერ მოხერხდა"));
+  });
+}
+
+function closeRandomPhotoPrompts() {
+  for (const id of pendingPhotoPrompts.keys()) answerRandomPhotoRequest(id, false);
 }
 
 function showReportReasonModal(targetName, onSubmit) {
@@ -1850,12 +1900,50 @@ function isVip() { const u = window.gaicaniAuthUser; return !!(window.gaicaniGue
 socket.on("auth:proStatusChanged", () => setTimeout(() => {
   if (partnerConnected) setPartnerNameDisplay(partnerName, partnerIsVip); // became VIP → no more gold
 }, 0));
+socket.on("rcPhoto:request", ({ id, from } = {}) => {
+  if (!partnerConnected || !id || from !== partnerName || pendingPhotoPrompts.has(id)) {
+    if (id) socket.emit("rcPhoto:answer", { id, accept: false });
+    return;
+  }
+  const close = showRandomPhotoConsent(from, (accept) => {
+    pendingPhotoPrompts.delete(id);
+    socket.emit("rcPhoto:answer", { id, accept }, (result = {}) => {
+      if (!result.ok && accept) showToast("⚠️ " + (result.error || "ფოტოს მიღება ვერ მოხერხდა"));
+    });
+  });
+  pendingPhotoPrompts.set(id, { close });
+});
+
 socket.on("rcPhoto:deliver", ({ id, data, from } = {}) => {
   if (!partnerConnected || !id || typeof data !== "string" || from !== partnerName) return;
   const url = "data:image/jpeg;base64," + data;
   addPhotoMessage(url, false);
   playNotification("message");
   incrementUnread();
+});
+
+socket.on("rcPhoto:status", ({ id, state } = {}) => {
+  const pending = outgoingPhotoRequests.get(id);
+  if (!pending) return;
+  if (state === "accepted" && partnerConnected && partnerName === pending.toName) {
+    socket.emit("rcPhoto:send", { id, data: pending.data }, (result = {}) => {
+      outgoingPhotoRequests.delete(id);
+      if (!result.ok) {
+        showToast("⚠️ " + (result.error || "ფოტო ვერ გაიგზავნა"));
+        return;
+      }
+      if (partnerConnected && partnerName === pending.toName)
+        addPhotoMessage("data:image/jpeg;base64," + pending.data, true);
+    });
+  } else if (state === "declined") {
+    outgoingPhotoRequests.delete(id);
+    showToast("ფოტოს მიღებაზე უარი თქვეს");
+  } else if (state === "expired") {
+    outgoingPhotoRequests.delete(id);
+    showToast("ფოტოს მიღების მოთხოვნას დრო ამოეწურა");
+  } else if (state === "accepted") {
+    outgoingPhotoRequests.delete(id);
+  }
 });
 
 async function refreshRandomPhotoSetting() {
@@ -1907,20 +1995,27 @@ photoBtn?.addEventListener("click", () => {
 });
 photoInput?.addEventListener("change", async () => {
   const file = photoInput.files?.[0];
+  const toName = partnerName;
   photoInput.value = "";
   if (!file || !partnerConnected || !randomPhotoSendingEnabled) return;
   try {
     const blob = await compressRandomPhoto(file);
+    if (!partnerConnected || partnerName !== toName) return;
     const reader = new FileReader();
     reader.onerror = () => showToast("⚠️ ფოტოს წაკითხვა ვერ მოხერხდა");
     reader.onload = () => {
+      if (!partnerConnected || partnerName !== toName) return;
       const data = String(reader.result).split(",")[1] || "";
       const id = `photo_${Date.now()}_${Math.random().toString(36).slice(2, 9)}`;
-      const toName = partnerName;
-      socket.emit("rcPhoto:offer", { id, data }, (result = {}) => {
-        if (!result.ok) { showToast("⚠️ " + (result.error || "ფოტო ვერ გაიგზავნა")); return; }
-        if (!partnerConnected || partnerName !== toName) return;
-        addPhotoMessage("data:image/jpeg;base64," + data, true);
+      outgoingPhotoRequests.set(id, { data, toName });
+      socket.emit("rcPhoto:offer", { id }, (result = {}) => {
+        if (!result.ok) {
+          outgoingPhotoRequests.delete(id);
+          showToast("⚠️ " + (result.error || "ფოტო ვერ გაიგზავნა"));
+          return;
+        }
+        if (outgoingPhotoRequests.has(id) && partnerConnected && partnerName === toName)
+          addSystemMessage("📷 ფოტოს მიღების მოთხოვნა გაიგზავნა");
       });
     };
     reader.readAsDataURL(blob);
@@ -1958,6 +2053,8 @@ socket.on("partnerTabAway", () => {});
 socket.on("partnerTabBack", () => {});
 
 socket.on("partnerDisconnected", (data = {}) => {
+  closeRandomPhotoPrompts();
+  outgoingPhotoRequests.clear();
   isReconnecting = false;
   removeReconnectingMessage();
   stopSearchRetry();          // stop any running search — user must press Next manually
