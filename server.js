@@ -3577,7 +3577,7 @@ function mediaRateLimited(socket, key, maxPerWindow, windowMs) {
 // These events use a named object payload. Legacy events which use null
 // placeholders, raw strings or ack-only signatures keep their own protocol.
 const OBJECT_PAYLOAD_EVENTS = new Set([
-  "rcPhoto:offer", "rcPhoto:answer", "rcPhoto:viewed",
+  "rcPhoto:offer", "rcPhoto:answer", "rcPhoto:send", "rcPhoto:viewed",
   "sendQuestion", "seen", "react", "reportUser",
   "game:request", "game:response", "game:rematch",
   "music:request", "music:response", "music:control",
@@ -4048,23 +4048,72 @@ io.on("connection", (socket) => {
   });
 
 
-  socket.on("rcPhoto:offer", ({ id, data } = {}, ack) => {
+  socket.on("rcPhoto:offer", ({ id } = {}, ack) => {
     const reply = (result) => { if (typeof ack === "function") ack(result); };
     if (!sitePhotosEnabled) return reply({ ok: false, error: "ფოტოების გაგზავნა ამჟამად გამორთულია." });
     if (!socket.userName || !socket.partner || !socket.partner.connected || socket.partner.partner !== socket ||
         socket.partner._isGhost || socket.partner.isSupportAI)
       return reply({ ok: false, error: "ფოტოს გაგზავნა მხოლოდ აქტიურ ჩატში შეგიძლია." });
-    if (typeof id !== "string" || !/^[\w-]{8,100}$/.test(id) || typeof data !== "string" || data.length > 930_000)
-      return reply({ ok: false, error: "ფოტო დაზიანებულია ან ზედმეტად დიდია." });
+    if (typeof id !== "string" || !/^[\w-]{8,100}$/.test(id))
+      return reply({ ok: false, error: "ფოტოს მოთხოვნა დაზიანებულია." });
     if (mediaRateLimited(socket, "randomPhoto", 6, 60_000))
       return reply({ ok: false, error: "ძალიან ხშირად აგზავნი — ცოტა დაელოდე." });
+    const partner = socket.partner;
+    partner._rcPhotoIncoming = partner._rcPhotoIncoming || new Map();
+    if (partner._rcPhotoIncoming.size)
+      return reply({ ok: false, error: "ჯერ უპასუხე ფოტოს მიღების არსებულ მოთხოვნას." });
+    const offer = { id, from: socket, to: partner, fromName: socket.userName, timer: null };
+    offer.timer = setTimeout(() => {
+      if (partner._rcPhotoIncoming?.get(id) !== offer) return;
+      partner._rcPhotoIncoming.delete(id);
+      if (socket.connected) socket.emit("rcPhoto:status", { id, state: "expired" });
+    }, 45_000);
+    partner._rcPhotoIncoming.set(id, offer);
+    partner.emit("rcPhoto:request", { id, from: socket.userName });
+    reply({ ok: true });
+  });
+  socket.on("rcPhoto:answer", ({ id, accept } = {}, ack) => {
+    const reply = (result) => { if (typeof ack === "function") ack(result); };
+    const offer = typeof id === "string" ? socket._rcPhotoIncoming?.get(id) : null;
+    if (!offer) return reply({ ok: false, error: "ფოტოს მოთხოვნა ვადაგასულია." });
+    clearTimeout(offer.timer);
+    socket._rcPhotoIncoming.delete(id);
+    const sender = offer.from;
+    const activePair = sender.connected && sender.partner === socket && socket.partner === sender;
+    if (!accept) {
+      if (sender.connected) sender.emit("rcPhoto:status", { id, state: "declined" });
+      return reply({ ok: true });
+    }
+    if (!sitePhotosEnabled || !activePair) {
+      if (sender.connected) sender.emit("rcPhoto:status", { id, state: "expired" });
+      return reply({ ok: false, error: "ჩატი დასრულდა ან ფოტოების გაგზავნა გამოირთო." });
+    }
+    sender._rcPhotoAuthorized = sender._rcPhotoAuthorized || new Map();
+    offer.timer = setTimeout(() => {
+      if (sender._rcPhotoAuthorized?.get(id) !== offer) return;
+      sender._rcPhotoAuthorized.delete(id);
+      if (sender.connected) sender.emit("rcPhoto:status", { id, state: "expired" });
+    }, 30_000);
+    sender._rcPhotoAuthorized.set(id, offer);
+    sender.emit("rcPhoto:status", { id, state: "accepted" });
+    reply({ ok: true });
+  });
+  socket.on("rcPhoto:send", ({ id, data } = {}, ack) => {
+    const reply = (result) => { if (typeof ack === "function") ack(result); };
+    const offer = typeof id === "string" ? socket._rcPhotoAuthorized?.get(id) : null;
+    if (!sitePhotosEnabled || !offer || offer.from !== socket || offer.to !== socket.partner ||
+        !socket.partner?.connected || socket.partner.partner !== socket)
+      return reply({ ok: false, error: "ფოტოს მიღების თანხმობა ვადაგასულია." });
+    if (typeof data !== "string" || data.length > 930_000)
+      return reply({ ok: false, error: "ფოტო დაზიანებულია ან ზედმეტად დიდია." });
     let bytes;
     try { bytes = Buffer.from(data, "base64"); } catch { bytes = null; }
     if (!bytes || bytes.length < 100 || bytes.length > 700 * 1024 ||
         bytes[0] !== 0xff || bytes[1] !== 0xd8 || bytes[2] !== 0xff)
       return reply({ ok: false, error: "ფოტოს ფორმატი ვერ ამოვიცანი." });
-    const partner = socket.partner;
-    partner.emit("rcPhoto:deliver", { id, data, from: socket.userName });
+    clearTimeout(offer.timer);
+    socket._rcPhotoAuthorized.delete(id);
+    socket.partner.emit("rcPhoto:deliver", { id, data, from: offer.fromName });
     bumpStat("photoRandom");
     reply({ ok: true });
   });
