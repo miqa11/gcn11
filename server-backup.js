@@ -35,6 +35,7 @@ const DATA_FILES = [
   "support_ai.json",        // 🛟 Support AI: answers from random chat, on/off, who said "don't ask again"
   "ad_filter.json",         // 🚫 banned phrases + the log of who was banned for them
   "site_ads.json",          // 📢 global advertisement delivery setting
+  "site_photos.json",       // 📷 private photo sending setting
 ];
 const MEDIA_DIR = "private-photos";               // voice messages and photos
 const MEDIA_NAME = /^[A-Za-z0-9_-]{8,100}\.[A-Za-z0-9]{2,5}$/;

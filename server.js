@@ -76,6 +76,9 @@ function readJsonFile(file) {
 const SITE_ADS_FILE = path.join(DATA_PATH, "site_ads.json");
 const savedSiteAds = readJsonFile(SITE_ADS_FILE);
 let siteAdsEnabled = savedSiteAds?.enabled !== false;
+const SITE_PHOTOS_FILE = path.join(DATA_PATH, "site_photos.json");
+const savedSitePhotos = readJsonFile(SITE_PHOTOS_FILE);
+let sitePhotosEnabled = savedSitePhotos?.enabled === true;
 const crypto     = require("crypto");
 // 🔒 Private chats and voice/photo files are stored encrypted when the
 // CHAT_KEY environment variable is set — see server-chatcrypt.js.
@@ -586,6 +589,7 @@ for (const f of ["vt-queue.json", "vt-bans.json", "vt-log.json", "vt-checked.jso
 const ROUTE = {
   panel:       "/x7k2mq9pn4w",  // visual admin panel  (users, ban/unban)
   adsSetting:  "/c4v8n2q6jy1",  // GET/POST: global ad delivery switch (admin only)
+  photosSetting: "/p5x2m7q9va4", // GET/POST: private photo sending switch (admin only)
   stats:       "/r3tz8vj1qs6",  // stats dashboard HTML — PUBLIC, no IP gate (by design)
   statsApi:    "/n5ph2ck7ew0",  // stats JSON API — PUBLIC, no IP gate (called by stats page)
   statsReset:  "/0p00hpdcmlh",  // POST: reset every counted statistic (admin login only)
@@ -1683,7 +1687,7 @@ app.get("/private-photos/:file", async (req, res) => {
   try { data = chatCrypt.decryptFile(await fs.promises.readFile(path.join(PRIVATE_PHOTOS_DIR, name))); }
   catch (e) { return res.status(e.code === "ENOENT" ? 404 : 410).end(); } // 410: locked with another key
   res.setHeader("Content-Type", PRIVATE_MEDIA_TYPES[name.split(".").pop().toLowerCase()] || "application/octet-stream");
-  res.setHeader("Cache-Control", "private, no-store"); // 📷 view-once: no copy left behind in the browser
+  res.setHeader("Cache-Control", "private, no-store");
   res.setHeader("Accept-Ranges", "bytes");
   const m = /^bytes=(\d*)-(\d*)$/.exec(req.headers.range || "");
   if (m && (m[1] || m[2])) {
@@ -1993,9 +1997,8 @@ app.post(ROUTE.deleteUser, ownerOnly, (req, res) => {
 });
 
 // POST <setPro route>?username=x&pro=true|false — grant or revoke pro
-// status on a registered account. Pro gets them a visible star badge,
-// exemption from the click-ad system, and photo-sending in private chat
-// with their mutual friends.
+// status on a registered account. Pro gets them a visible star badge and an
+// exemption from the click-ad system.
 // ── 💾 Backup / restore (admin panel → 💾 Backup) — see server-backup.js ──
 require("./server-backup").mountBackup(app, {
   routes: { download: ROUTE.backup, restore: ROUTE.restore },
@@ -2141,8 +2144,28 @@ app.get("/api/site-ads-status", (req, res) => {
   res.setHeader("Cache-Control", "no-store");
   res.json({ enabled: siteAdsEnabled });
 });
+app.get("/api/site-photos-status", (req, res) => {
+  res.setHeader("Cache-Control", "no-store");
+  res.json({ enabled: sitePhotosEnabled });
+});
 app.get(ROUTE.adsSetting, ownerOnly, (req, res) => {
   res.json({ enabled: siteAdsEnabled });
+});
+app.get(ROUTE.photosSetting, ownerOnly, (req, res) => {
+  res.json({ enabled: sitePhotosEnabled });
+});
+app.post(ROUTE.photosSetting, ownerOnly, express.json({ limit: "1kb" }), (req, res) => {
+  if (typeof req.body?.enabled !== "boolean") return res.status(400).json({ error: "enabled must be true or false" });
+  const enabled = req.body.enabled;
+  try {
+    writeFileAtomic(SITE_PHOTOS_FILE, JSON.stringify({ enabled, updatedAt: new Date().toISOString() }));
+    sitePhotosEnabled = enabled;
+    console.log(`[PHOTOS] Private photo sending ${enabled ? "enabled" : "disabled"} by admin`);
+    res.json({ success: true, enabled: sitePhotosEnabled });
+  } catch (error) {
+    console.error("[PHOTOS] Could not save photo setting:", error.message);
+    res.status(500).json({ error: "Could not save photo setting" });
+  }
 });
 app.post(ROUTE.adsSetting, ownerOnly, express.json({ limit: "1kb" }), (req, res) => {
   if (typeof req.body?.enabled !== "boolean") return res.status(400).json({ error: "enabled must be true or false" });
@@ -2516,6 +2539,14 @@ code { background:rgba(214,168,79,.12); color:var(--en-gold); border-radius:5px;
   </div>
   <button type="button" id="adsToggleButton" class="ads-toggle" onclick="toggleSiteAds()" disabled>Loading…</button>
 </div>
+<div class="ads-control" role="group" aria-label="Private photo sending">
+  <div>
+    <div class="ads-control-title">📷 Private photo sending</div>
+    <div class="ads-control-copy">Allow or block new photo messages in private chats. Existing chat photos remain visible.</div>
+    <div id="photosControlState" class="ads-control-state" aria-live="polite">Checking setting…</div>
+  </div>
+  <button type="button" id="photosToggleButton" class="ads-toggle off" onclick="toggleSitePhotos()" disabled>Loading…</button>
+</div>
 <script>
 /* Overview strip — at-a-glance numbers. Uses the public stats data plus the
    same admin lists the sections below already load. Read-only: it changes
@@ -2739,6 +2770,51 @@ async function toggleSiteAds() {
     setStatus("❌ " + error.message);
   }
 }
+let adminPhotosEnabled = null;
+function renderPhotosControl() {
+  const state = document.getElementById("photosControlState");
+  const button = document.getElementById("photosToggleButton");
+  if (!state || !button || adminPhotosEnabled === null) return;
+  state.className = "ads-control-state " + (adminPhotosEnabled ? "on" : "off");
+  state.textContent = adminPhotosEnabled ? "Photo sending is ON" : "Photo sending is OFF";
+  button.className = "ads-toggle" + (adminPhotosEnabled ? "" : " off");
+  button.textContent = adminPhotosEnabled ? "Turn photos off" : "Turn photos on";
+  button.disabled = false;
+}
+async function loadSitePhotosSetting() {
+  const button = document.getElementById("photosToggleButton");
+  try {
+    const data = await api("GET", R.photosSetting);
+    if (typeof data.enabled !== "boolean") throw new Error("Invalid setting response");
+    adminPhotosEnabled = data.enabled;
+    renderPhotosControl();
+  } catch (_) {
+    const state = document.getElementById("photosControlState");
+    if (state) { state.className = "ads-control-state off"; state.textContent = "Could not load photo setting"; }
+    if (button) { button.disabled = true; button.textContent = "Unavailable"; }
+  }
+}
+async function toggleSitePhotos() {
+  if (adminPhotosEnabled === null) return;
+  const button = document.getElementById("photosToggleButton");
+  button.disabled = true;
+  button.textContent = "Saving…";
+  try {
+    const response = await fetch(R.photosSetting, {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ enabled: !adminPhotosEnabled }),
+    });
+    const data = await response.json();
+    if (!response.ok || data.success !== true || typeof data.enabled !== "boolean")
+      throw new Error(data.error || "Could not save setting");
+    adminPhotosEnabled = data.enabled;
+    renderPhotosControl();
+    setStatus(data.enabled ? "✅ Private photo sending is on" : "✅ Private photo sending is off");
+  } catch (error) {
+    renderPhotosControl();
+    setStatus("❌ " + error.message);
+  }
+}
 
 // -- Collapse / expand all sections ------------------------------------
 function toggleAllSections() {
@@ -2958,7 +3034,7 @@ function reapplyRegUserFilter() {
 
 async function setProStatus(username, makeProBool) {
   const verb = makeProBool ? "Grant" : "Revoke";
-  if (!confirm(\`\${verb} pro status for "\${username}"?\${makeProBool ? "\\n\\nThey'll get a star badge, no more click-ads, and can send photos to friends." : ""}\`)) return;
+  if (!confirm(\`\${verb} pro status for "\${username}"?\${makeProBool ? "\\n\\nThey'll get a star badge and no more click-ads." : ""}\`)) return;
   try {
     const r = await api("POST", R.setPro + "?username=" + encodeURIComponent(username) + "&pro=" + makeProBool);
     setStatus(\`✅ \${r.isPro ? "Granted" : "Revoked"} pro for \${r.username}\`);
@@ -3117,6 +3193,7 @@ async function loadAll() {
   loadOverview();
   loadAdFilter();
   loadSiteAdsSetting();
+  loadSitePhotosSetting();
   try {
     const d = await api("GET", R.users);
     const el = document.getElementById("users");
@@ -7195,7 +7272,7 @@ app.get("/api/priv/history", (req, res) => {
     text:      m.text,
     type:      m.type || "text",
     photoUrl:  m.photoUrl || null,
-    gone:      m.gone || null,            // 📷 view-once photo already seen / declined
+    gone:      m.gone || null,            // legacy view-once photos only
     sticker:   m.sticker || null,
     voiceUrl:  m.voiceUrl || null,
     duration:  m.duration || null,
@@ -10801,6 +10878,7 @@ function cleanupDrawGuessForSocket(socketId) {
 // ── Voice messages in private chat ──────────────────────────────────────────
 const VOICE_MAX_SECONDS = 60;
 const VOICE_MAX_BYTES   = 3 * 1024 * 1024; // a minute of Safari's AAC is ~1MB; Opus far less
+const PHOTO_MAX_BYTES   = 700 * 1024; // base64 packet stays below Socket.IO's default 1 MB limit
 
 // ── Sticker pack (/stickers/<id>.svg; same ids as stickers.js) ─────────────
 const STICKER_IDS = new Set(["gamarjoba", "gaicani", "love", "haha", "kai", "sad", "dzili", "gaumarjos",
@@ -12246,21 +12324,65 @@ io.on("connection", (socket) => {
     socket.emit("streak:update", { friendUsername: toUser.username, count: streak.count, atRisk: streak.atRisk });
   });
 
-  // Keep the legacy reply event so older tabs can report the failure.
-  socket.on("privateMsg:sendPhoto", ({ messageId } = {}) => {
-    socket.emit("privateMsg:photoSent", { success: false, messageId, error: "ფოტოების გაგზავნა გამორთულია." });
+  socket.on("privateMsg:sendPhoto", ({ toUsername, imageData, messageId, e2e } = {}) => {
+    const reply = (value) => socket.emit("privateMsg:photoSent", { messageId: messageId || null, ...value });
+    if (!sitePhotosEnabled) return reply({ success: false, error: "ფოტოების გაგზავნა ამჟამად გამორთულია." });
+    if (!socket._regUser || socket._regUser.isGuest || !toUsername || !imageData) return reply({ success: false, error: "ფოტოს გაგზავნა ვერ მოხერხდა." });
+    if (mediaRateLimited(socket, "privatePhoto", 8, 60_000)) return reply({ success: false, error: "ძალიან ხშირად აგზავნი — ცოტა დაელოდე." });
+    const myLc = socket._regUser.usernameLower;
+    const toLc = String(toUsername).toLowerCase().trim();
+    const myUser = registeredUsers.get(myLc), toUser = registeredUsers.get(toLc);
+    if (!toUser || !(myUser?.friends || []).includes(toLc)) return reply({ success: false, error: "ფოტოს გაგზავნა მხოლოდ მეგობართან შეგიძლია." });
+    if ((toUser.blockedUsers || []).includes(myLc) || (myUser?.blockedUsers || []).includes(toLc)) return reply({ success: false, error: "ფოტოს გაგზავნა ვერ მოხერხდა." });
+    const route = e2eeRoute(myUser, toUser, e2e, false);
+    if (route.error) return reply({ success: false, error: route.error });
+    let buf;
+    try { buf = Buffer.from(String(imageData), "base64"); } catch { buf = null; }
+    if (!buf || buf.length < 100 || buf.length > PHOTO_MAX_BYTES + 64) return reply({ success: false, error: "ფოტო ზედმეტად დიდია ან დაზიანებულია." });
+    let ext = "e2e";
+    if (!route.e2e) {
+      if (buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) ext = "jpg";
+      else if (buf[0] === 0x89 && buf.subarray(1, 4).toString("ascii") === "PNG") ext = "png";
+      else if (buf.subarray(0, 4).toString("ascii") === "RIFF" && buf.subarray(8, 12).toString("ascii") === "WEBP") ext = "webp";
+      else return reply({ success: false, error: "ფოტოს ფორმატი ვერ ამოვიცანი." });
+    }
+    const filename = crypto.randomBytes(20).toString("hex") + "." + ext;
+    try { fs.writeFileSync(path.join(PRIVATE_PHOTOS_DIR, filename), chatCrypt.encryptFile(buf)); }
+    catch (error) { console.error("[PHOTOS] Save failed:", error.message); return reply({ success: false, error: "ფოტოს შენახვა ვერ მოხერხდა." }); }
+    const photoUrl = "/private-photos/" + filename;
+    const roomId = privRoomId(myLc, toLc);
+    let room = privateRooms.get(roomId);
+    if (!room) { room = { messages: [], createdAt: Date.now(), expiresAt: Date.now() + PRIVATE_MSG_TTL }; privateRooms.set(roomId, room); }
+    const msg = {
+      id: String(messageId || "").slice(0, 100) || `${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
+      from: myLc, type: "photo", photoUrl, text: "", ts: new Date().toISOString(), viewOnce: false,
+    };
+    if (route.e2e) msg.e2e = route.e2e;
+    room.messages.push(msg);
+    bumpStat("msgPrivate");
+    bumpStat("photoPrivate");
+    trimRoomMessages(room);
+    room.expiresAt = Date.now() + PRIVATE_MSG_TTL;
+    savePrivateMsgs();
+    io.to(`user:${toLc}`).emit("privateMsg:received", {
+      fromUsername: socket._regUser.username, type: "photo", photoUrl, timestamp: msg.ts, messageId: msg.id, e2e: msg.e2e || null,
+    });
+    reply({ success: true, photoUrl });
+    notifyPrivateMessage(myLc, socket._regUser.username, toLc, "photo");
+    const streak = recordFriendMessage(myLc, toLc);
+    io.to(`user:${toLc}`).emit("streak:update", { friendUsername: socket._regUser.username, count: streak.count, atRisk: streak.atRisk });
+    socket.emit("streak:update", { friendUsername: toUser.username, count: streak.count, atRisk: streak.atRisk });
   });
 
-  // ── 📷 Private photos are view-once: when the friend it was sent to has
-  // looked at it (10 s) or said no, its file is deleted and both chats show
-  // that instead. Only the person it was sent to can do this.
+  // Legacy view-once photos can still be cleared by older clients. New
+  // persistent photos are marked viewOnce:false and cannot be cleared here.
   socket.on("privateMsg:photoDone", ({ friendUsername, messageId, state } = {}) => {
     if (!socket._regUser || socket._regUser.isGuest) return;
     const myLc = socket._regUser.usernameLower;
     const friendLc = String(friendUsername || "").toLowerCase().trim();
     const room = privateRooms.get(privRoomId(myLc, friendLc));
     const m = room && (room.messages || []).find((x) => x.id === messageId && x.type === "photo");
-    if (!m || m.from !== friendLc || m.gone) return;
+    if (!m || m.from !== friendLc || m.gone || m.viewOnce === false) return;
     deleteMessageFile(m);
     m.gone = state === "declined" ? "declined" : "viewed";
     delete m.photoUrl;
